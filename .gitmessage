@@ -1,0 +1,14 @@
+
+# [태그] 한 줄 설명  (72자 이내, 마침표 없음, 본문 없음)
+#
+# feat      새 기능
+# fix       버그 수정 (이슈 번호: [fix] Fix #7 login redirect)
+# design    UI·화면 변경 (CSS, 레이아웃, 문구 위치)
+# style     코드 포맷만 변경 (동작 변화 없음)
+# refactor  동작 그대로 구조 개선
+# docs      문서 (README, 명세서, 주석)
+# test      테스트 추가·수정
+# chore     설정, 의존성, 빌드, 기타
+#
+# 예) [feat] Add team invitation API
+# 예) [design] Move scan button to main header
