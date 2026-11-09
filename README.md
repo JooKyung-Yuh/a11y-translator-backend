@@ -16,6 +16,13 @@ python backend/manage.py migrate
 python backend/manage.py runserver
 ```
 
+Once per clone, enable the commit message check (see [CONTRIBUTING.md](CONTRIBUTING.md)):
+
+```bash
+git config core.hooksPath .githooks
+git config commit.template .gitmessage
+```
+
 ## Structure
 
 | Path | Owns |
