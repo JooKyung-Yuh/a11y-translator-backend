@@ -5,4 +5,5 @@ from django.urls import path
 # S3 GET  /api/scans/<scan_id>/issues/
 # S4 GET  /api/scans/<scan_id>/issues/<issue_id>/
 # S5 GET  /api/scans/<scan_id>/screenshot/
+# S6 GET  /api/scans/?unfiled=true
 urlpatterns = []

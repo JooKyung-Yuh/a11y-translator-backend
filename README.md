@@ -1,6 +1,7 @@
 # A11y Translator — Backend
 
-Django REST API for URL-based accessibility scanning (axe-core) and comments.
+Django REST API for URL-based accessibility scanning (axe-core) and designer–developer collaboration on the results:
+teams and projects, a task checklist generated from scan issues, role-based task assignment, and Figma-style pinned comments.
 Current state: project skeleton only. No endpoint is implemented yet.
 
 ## Setup
@@ -20,26 +21,109 @@ python backend/manage.py runserver
 | Path | Owns |
 |---|---|
 | `backend/config/` | settings, root URLs |
-| `backend/scans/` | S1–S5 (accessibility scan) |
-| `backend/comments/` | C1–C4 (comments) |
+| `backend/scans/` | S1–S6 (accessibility scan) |
+| `backend/comments/` | C1–C5 (comments) |
+| `docs/db/` | database schema v2 and ERD (see [`docs/db/README.md`](docs/db/README.md)) |
+
+Apps for accounts (A), teams (T), projects (P), tasks (K) and notifications (N) are not created yet.
+
+## Domain model
+
+Ownership runs **team → project → version / page → scan → issue**. Every scan result belongs to exactly one team through its project,
+except an *unfiled* scan (no project yet), which belongs to the user who ran it until it is filed.
+
+| Area | Tables | Notes |
+|---|---|---|
+| Accounts | `users`, `user_identities`, `user_settings`, `user_favorites` | Google sign-in via `user_identities` |
+| Teams & access | `teams`, `team_members`, `team_invitations`, `project_members` | `team_members` is the user↔team junction; holds `permission_role` (owner/admin/member) and `work_role` (designer/developer/pm/qa). `project_members` is for outside guests only |
+| Projects & scans | `projects`, `project_versions`, `project_pages`, `scans`, `issues`, `issue_elements`, `issue_suggestions` | A project belongs to one team (FK, not a junction). Issues are a read-only snapshot of one scan |
+| Tasks | `tasks`, `task_assignments`, `task_transfer_requests`, `role_rules` | Work state lives on tasks, not issues. Re-scans attach to the same task via `issue_fingerprint` |
+| Collaboration | `comments`, `comment_mentions`, `notifications` | Comments pin to a scan screen and may point at an issue or a task |
+
+Access rule: a user can open a project if they are in `team_members` for its team **or** in `project_members` for that project.
+
+ERD and full DDL: [`docs/db/`](docs/db/).
 
 ## API
 
+Groups marked *planned* have no app or route yet.
+
+### Accounts (A) — planned
+
 | # | Method | Path | Description |
 |---|---|---|---|
-| S1 | POST | `/api/scans/` | Request a scan for a URL |
-| S2 | GET | `/api/scans/{scan_id}/` | Scan status + overall summary |
-| S3 | GET | `/api/scans/{scan_id}/issues/` | Issue list (`status`, `impact`, `rule_id` filters) |
-| S4 | GET | `/api/scans/{scan_id}/issues/{issue_id}/` | Issue detail |
+| A1 | POST | `/api/auth/google/` | Sign in with Google; creates `users` + `user_identities` on first login |
+| A2 | GET | `/api/me/` | Current user, teams and roles |
+| A3 | PATCH | `/api/me/settings/` | Update `user_settings` (WCAG level, explain role, notification toggles) |
+
+### Teams (T) — planned
+
+| # | Method | Path | Description |
+|---|---|---|---|
+| T1 | POST | `/api/teams/` | Create a team; creator becomes `owner` |
+| T2 | GET | `/api/teams/` | Teams the current user belongs to |
+| T3 | GET | `/api/teams/{team_id}/members/` | Members with `permission_role` and `work_role` |
+| T4 | PATCH | `/api/teams/{team_id}/members/{user_id}/` | Change a member's permission or work role (owner/admin) |
+| T5 | POST | `/api/teams/{team_id}/invitations/` | Invite by email to the team, or to one project as a guest (`project_id`) |
+| T6 | POST | `/api/invitations/{token}/accept/` | Accept an invitation; adds a `team_members` or `project_members` row |
+
+### Projects (P) — planned
+
+| # | Method | Path | Description |
+|---|---|---|---|
+| P1 | GET / POST | `/api/teams/{team_id}/projects/` | List / create projects in a team |
+| P2 | GET | `/api/projects/{project_id}/` | Project detail with pages, versions and latest scans |
+| P3 | POST | `/api/projects/{project_id}/versions/` | Start a new version (next `version_no`) |
+| P4 | POST | `/api/projects/{project_id}/pages/` | Register a page URL |
+| P5 | POST | `/api/scans/{scan_id}/file/` | Move an unfiled scan into a project (sets `version_id`, `page_id`, `filed_at`) |
+
+### Scans (S)
+
+| # | Method | Path | Description |
+|---|---|---|---|
+| S1 | POST | `/api/scans/` | Request a scan for a URL (`target_url`; optional `version_id` + `page_id`). Returns `status = queued` |
+| S2 | GET | `/api/scans/{scan_id}/` | Scan status (`queued`/`running`/`done`/`failed`) + overall summary |
+| S3 | GET | `/api/scans/{scan_id}/issues/` | Issue list (`severity`, `category`, `rule_id` filters) |
+| S4 | GET | `/api/scans/{scan_id}/issues/{issue_id}/` | Issue detail with elements, role-based suggestions and linked task |
 | S5 | GET | `/api/scans/{scan_id}/screenshot/` | Full-page screenshot (PNG) for the viewer |
-| C1 | GET | `/api/scans/{scan_id}/comments/` | List comments (`issue_id` filter) |
-| C2 | POST | `/api/scans/{scan_id}/comments/` | Create comment |
+| S6 | GET | `/api/scans/?unfiled=true` | Current user's unfiled scans (inbox) |
+
+### Tasks (K) — planned
+
+| # | Method | Path | Description |
+|---|---|---|---|
+| K1 | GET | `/api/projects/{project_id}/tasks/` | Checklist / board (`status`, `assignee_id`, `work_role` filters) |
+| K2 | POST | `/api/scans/{scan_id}/tasks/` | Generate tasks from the scan's issues and auto-assign by `role_rules` (dedup by fingerprint) |
+| K3 | PATCH | `/api/tasks/{task_id}/` | Update `status` (`todo`/`in_progress`/`in_review`/`done`), priority, due date |
+| K4 | POST | `/api/tasks/{task_id}/assign/` | Reassign directly (owner/admin); logged in `task_assignments` |
+| K5 | POST | `/api/tasks/{task_id}/transfer-requests/` | Ask a teammate to take or swap a task (`swap_task_id` optional) |
+| K6 | POST | `/api/transfer-requests/{request_id}/{accept\|reject}/` | Respond to a transfer or swap request |
+
+Auto-assignment (K2): among team members whose `work_role` matches `role_rules[issue.category]`,
+pick the one with the fewest open tasks (`todo` + `in_progress`); ties go to the earliest `joined_at`.
+
+### Comments (C)
+
+| # | Method | Path | Description |
+|---|---|---|---|
+| C1 | GET | `/api/scans/{scan_id}/comments/` | List comments (`issue_id`, `task_id`, `resolved` filters) |
+| C2 | POST | `/api/scans/{scan_id}/comments/` | Create comment (free pin `pin_x`/`pin_y`, or on an issue / task; `@mentions` parsed into `comment_mentions`) |
 | C3 | PATCH | `/api/comments/{comment_id}/` | Edit comment |
-| C4 | DELETE | `/api/comments/{comment_id}/` | Delete comment |
+| C4 | DELETE | `/api/comments/{comment_id}/` | Delete comment (replies are deleted with it) |
+| C5 | POST | `/api/comments/{comment_id}/resolve/` | Resolve / reopen a thread |
+
+### Notifications (N) — planned
+
+| # | Method | Path | Description |
+|---|---|---|---|
+| N1 | GET | `/api/notifications/` | Current user's notifications (`unread` filter). Types: `mention`, `resolved`, `shared`, `assigned`, `transfer_request` |
+| N2 | POST | `/api/notifications/read/` | Mark notifications as read |
 
 Full field-level spec lives in the team Notion page.
 
 ## Notes
 
 - `SECRET_KEY` in `config/settings.py` is the generated dev key. Do not use it in production.
-- Not in scope yet: login, scan worker (Playwright + axe-core), AI explanations, sharing.
+- `docs/db/schema.sql` targets MySQL 8 and is the reference design. Django models and migrations are not written yet; once they are, they become the source of truth and the SQL file should be regenerated from them.
+- The schema uses its own `users` table. Decide before writing models whether to map it to Django's auth user (`AUTH_USER_MODEL`) or keep it separate.
+- Not in scope yet: scan worker (Playwright + axe-core), AI explanations.
