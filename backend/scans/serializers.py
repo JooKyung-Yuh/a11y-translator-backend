@@ -71,6 +71,12 @@ class ScanCreateSerializer(FilingTargetSerializer):
         return url
 
 
+class ScanFileSerializer(FilingTargetSerializer):
+    """P5 body: version_id and page_id of the project the scan moves into (both required)."""
+
+    require_target = True
+
+
 class ScanDetailSerializer(ScanSerializer):
     """S2: the scan plus an overall summary of its issues (computed, nothing extra is stored)."""
 
