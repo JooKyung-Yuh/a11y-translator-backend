@@ -15,6 +15,8 @@ C_TABLES = {  # table -> primary key column(s)
     'task_assignments': ['assignment_id'],
     'task_transfer_requests': ['request_id'],
     'role_rules': ['category'],
+    'comments': ['comment_id'],
+    'comment_mentions': ['comment_id', 'mentioned_user_id'],
 }
 
 

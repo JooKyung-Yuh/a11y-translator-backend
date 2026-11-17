@@ -1,3 +1,6 @@
 from django.contrib import admin
 
-# Register your models here.
+from .models import Comment
+
+# comment_mentions has a composite primary key, which the Django admin cannot show
+admin.site.register(Comment)
