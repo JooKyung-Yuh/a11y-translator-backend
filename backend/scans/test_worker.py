@@ -1,8 +1,4 @@
 import io
-import json
-import tempfile
-import unittest
-from pathlib import Path
 from unittest import mock
 
 from django.core.management import call_command
@@ -15,36 +11,9 @@ from .models import Issue, IssueElement, Scan
 from .runner import RunResult, ScanFailed
 from .services import claim_next, complete_scan, fail_scan, process, requeue_running
 from .signals import scan_completed
-from .test_runner import INDEX, chrome_available, png_size
-from .test_screenshot import PNG
-from .testsite import closed_port, serve
+from .test_runner import INDEX
+from .testsite import PNG, RAW, MediaMixin, RealBrowserMixin, closed_port, fake_run, png_size, serve
 from .tests import make_scan
-
-RAW = json.loads((Path(__file__).parent / 'testdata' / 'axe_raw_sample.json').read_text(encoding='utf-8'))
-
-
-def fake_run(calls=None, result=None):
-    def run(url, standard, *, viewport_width):
-        if calls is not None:
-            calls.append((url, standard, viewport_width))
-        return result or RunResult(raw=RAW, screenshot=PNG, page_height=2400)
-
-    return run
-
-
-class MediaMixin:
-    def setUp(self):
-        super().setUp()
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        override = override_settings(MEDIA_ROOT=str(self.root))
-        override.enable()
-        self.addCleanup(override.disable)
-
-    def screenshot_path(self, scan):
-        return self.root / 'scans' / str(scan.pk) / 'screenshot.png'
-
 
 class ClaimTests(TestCase):
     def test_oldest_first_and_marked_running(self):
@@ -224,9 +193,8 @@ class CommandTests(MediaMixin, TestCase):
         self.assertIn('put 1 interrupted scan(s) back in the queue', out)
 
 
-@unittest.skipUnless(chrome_available(), 'no Chrome / Chromium for Playwright on this machine')
 @override_settings(SCAN_ALLOW_PRIVATE_HOSTS=True)  # the test site lives on 127.0.0.1
-class EndToEndTests(MediaMixin, TestCase):
+class EndToEndTests(RealBrowserMixin, MediaMixin, TestCase):
     """queued -> worker -> a real Chrome opens a real (local) page -> done, with the data the API serves."""
 
     def test_queued_scan_is_scanned_and_stored(self):

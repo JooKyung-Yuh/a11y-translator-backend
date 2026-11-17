@@ -1,7 +1,5 @@
 """Runs the real scan runner against small local sites with a real Chrome (skipped when Chrome is missing)."""
-import struct
 import time
-import unittest
 from unittest import mock
 
 from django.test import SimpleTestCase, override_settings
@@ -9,7 +7,7 @@ from django.test import SimpleTestCase, override_settings
 from . import runner
 from .parse import parse_axe
 from .runner import BLANK_PAGE, ScanFailed, run_scan
-from .testsite import closed_port, serve
+from .testsite import RealBrowserMixin, closed_port, png_size, serve
 from .urlguard import PRIVATE, BlockedUrl
 
 GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
@@ -28,30 +26,8 @@ TALL = f"""<!doctype html><html lang="en"><head><title>Tall</title></head><body>
 BLANK = b'<!doctype html><html><body></body></html>'
 
 
-def chrome_available() -> bool:
-    try:
-        from playwright.sync_api import sync_playwright
-
-        with sync_playwright() as p:
-            p.chromium.launch(channel=runner.browser_channel(), headless=True).close()
-        return True
-    except Exception:
-        return False
-
-
-def png_size(data: bytes) -> tuple[int, int]:
-    assert data[:8] == b'\x89PNG\r\n\x1a\n', 'not a PNG'
-    return struct.unpack('>II', data[16:24])
-
-
 @override_settings(SCAN_ALLOW_PRIVATE_HOSTS=True)  # the test sites live on 127.0.0.1
-class RunnerTests(SimpleTestCase):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        if not chrome_available():
-            raise unittest.SkipTest('no Chrome / Chromium for Playwright on this machine')
-
+class RunnerTests(RealBrowserMixin, SimpleTestCase):
     def site(self, **routes):
         return serve({'/' + k.replace('_', '-') if k != 'index' else '/': v for k, v in routes.items()}, self)
 

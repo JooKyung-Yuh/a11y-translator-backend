@@ -1,9 +1,77 @@
-"""Tiny local servers for tests (not imported by production code)."""
+"""Test support for the scan modules (not imported by production code): tiny local servers, fake scan
+results, PNG helpers and a Chrome availability probe."""
+import json
 import socket
 import socketserver
+import struct
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from django.test import override_settings
+
+from .runner import RunResult
+
+# a valid 1x1 PNG
+PNG = bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6f8a30000000049454e44ae426082')
+RAW = json.loads((Path(__file__).parent / 'testdata' / 'axe_raw_sample.json').read_text(encoding='utf-8'))
+
+
+def fake_run(calls=None, result=None):
+    """A stand-in for runner.run_scan that returns the sample axe result without a browser."""
+
+    def run(url, standard, *, viewport_width):
+        if calls is not None:
+            calls.append((url, standard, viewport_width))
+        return result or RunResult(raw=RAW, screenshot=PNG, page_height=2400)
+
+    return run
+
+
+def png_size(data: bytes) -> tuple[int, int]:
+    assert data[:8] == b'\x89PNG\r\n\x1a\n', 'not a PNG'
+    return struct.unpack('>II', data[16:24])
+
+
+def chrome_available() -> bool:
+    try:
+        from playwright.sync_api import sync_playwright
+
+        from .runner import browser_channel
+
+        with sync_playwright() as p:
+            p.chromium.launch(channel=browser_channel(), headless=True).close()
+        return True
+    except Exception:
+        return False
+
+
+class RealBrowserMixin:
+    """Skips the test class when this machine has no Chrome / Chromium for Playwright (checked once the class runs)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if not chrome_available():
+            raise unittest.SkipTest('no Chrome / Chromium for Playwright on this machine')
+
+
+class MediaMixin:
+    """Points MEDIA_ROOT at a temp folder for the test; `self.root` is that folder."""
+
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        override = override_settings(MEDIA_ROOT=str(self.root))
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def screenshot_path(self, scan):
+        return self.root / 'scans' / str(scan.pk) / 'screenshot.png'
 
 
 class Handler(BaseHTTPRequestHandler):

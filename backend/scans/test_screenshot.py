@@ -5,11 +5,8 @@ from django.test import TestCase, override_settings
 
 from projects.testing import add_member, api_client, make_page, make_project, make_user, make_version
 
+from .testsite import PNG
 from .tests import make_scan
-
-# a valid 1x1 PNG
-PNG = bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6f8a30000000049454e44ae426082')
-
 
 def body(response) -> bytes:
     data = b''.join(response.streaming_content)
