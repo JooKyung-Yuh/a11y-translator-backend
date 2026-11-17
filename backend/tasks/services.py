@@ -1,17 +1,25 @@
 """Task rules: tasks from scan issues + auto-assignment (C-03) and every change of assignee."""
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from . import team
 from .assign import OPEN_STATUSES, choose_assignee, priority_for
-from .models import RoleRule, Task, TaskAssignment
+from .models import RoleRule, Task, TaskAssignment, TaskTransferRequest
 
 FALLBACK_CATEGORY = 'other'  # role_rules row used for a category without its own row
 
 
 class TaskError(ValueError):
-    """Message is meant to be shown to the user as is."""
+    """Message is meant to be shown to the user as is (400)."""
+
+
+class TaskForbidden(TaskError):
+    """The user may see the task but not do this (403)."""
+
+
+class TaskConflict(TaskError):
+    """The state changed or the request was already answered (409)."""
 
 
 def role_rules() -> dict[str, str]:
@@ -98,3 +106,86 @@ def on_scan_completed(sender, scan, **kwargs):
     An unfiled scan has no project yet; after filing it (P5) the client calls K2."""
     if scan.version_id is not None:
         generate_tasks(scan)
+
+
+# --- reassigning, handing over and swapping (C-07) ----------------------------------------------
+
+
+def cancel_pending_requests(*tasks, keep=None) -> None:
+    """Pending transfer / swap requests that involve these tasks no longer make sense once their assignee changed."""
+    ids = [t.pk for t in tasks if t is not None]
+    pending = TaskTransferRequest.objects.filter(Q(task_id__in=ids) | Q(swap_task_id__in=ids), status=TaskTransferRequest.Status.PENDING)
+    if keep is not None:
+        pending = pending.exclude(pk=keep.pk)
+    pending.update(status=TaskTransferRequest.Status.CANCELLED, responded_at=timezone.now())
+
+
+def reassign(task: Task, user_id, by) -> bool:
+    """K4: an owner / admin sets the assignee directly (None = unassigned). The caller checks the role."""
+    if user_id is not None and not team.is_team_member(user_id, task.project.team_id):
+        raise TaskError('같은 팀원에게만 맡길 수 있어요.')
+    with transaction.atomic():
+        changed = assign(task, user_id, TaskAssignment.Method.MANUAL, by=by)
+        if changed:
+            cancel_pending_requests(task)
+    return changed
+
+
+def request_transfer(task: Task, requester, target_user_id, swap_task_id=None, message=None) -> TaskTransferRequest:
+    """K5: the assignee asks a teammate to take the task, or to swap it for one of the teammate's tasks."""
+    team_id = task.project.team_id
+    if task.assignee_id != requester.pk:
+        raise TaskForbidden('내가 맡은 할 일만 넘기거나 바꿀 수 있어요.')
+    if task.status == Task.Status.DONE:
+        raise TaskError('끝난 할 일은 넘길 수 없어요.')
+    if target_user_id == requester.pk:
+        raise TaskError('다른 팀원을 골라 주세요.')
+    if not team.is_team_member(target_user_id, team_id):
+        raise TaskError('같은 팀원에게만 요청할 수 있어요.')
+    swap_task = None
+    if swap_task_id is not None:
+        swap_task = Task.objects.filter(pk=swap_task_id, project__team_id=team_id).exclude(pk=task.pk).first()
+        if swap_task is None:
+            raise TaskError('같은 팀의 다른 할 일과만 바꿀 수 있어요.')
+        if swap_task.assignee_id != target_user_id:
+            raise TaskError('상대가 맡고 있는 할 일과만 바꿀 수 있어요.')
+        if swap_task.status == Task.Status.DONE:
+            raise TaskError('끝난 할 일과는 바꿀 수 없어요.')
+    if TaskTransferRequest.objects.filter(task=task, status=TaskTransferRequest.Status.PENDING).exists():
+        raise TaskConflict('이 할 일에는 이미 답을 기다리는 요청이 있어요.')
+    return TaskTransferRequest.objects.create(
+        task=task, swap_task=swap_task, requester=requester, target_user_id=target_user_id, message=message or None,
+    )
+
+
+def respond_transfer(req: TaskTransferRequest, user, accept: bool) -> TaskTransferRequest:
+    """K6: only the asked teammate answers. Accepting moves the task (and the swap task the other way), logged as
+    transfer / swap. If an assignee changed in the meantime the request is cancelled instead (409)."""
+    if req.target_user_id != user.pk:
+        raise TaskForbidden('요청을 받은 사람만 답할 수 있어요.')
+    stale = False
+    with transaction.atomic():
+        req = TaskTransferRequest.objects.select_for_update().get(pk=req.pk)
+        if req.status != TaskTransferRequest.Status.PENDING:
+            raise TaskConflict('이미 처리된 요청이에요.')
+        req.responded_at = timezone.now()
+        if not accept:
+            req.status = TaskTransferRequest.Status.REJECTED
+            req.save(update_fields=['status', 'responded_at'])
+            return req
+        task = Task.objects.select_for_update().get(pk=req.task_id)
+        swap_task = Task.objects.select_for_update().get(pk=req.swap_task_id) if req.swap_task_id else None
+        stale = task.assignee_id != req.requester_id or (swap_task is not None and swap_task.assignee_id != req.target_user_id)
+        if stale:
+            req.status = TaskTransferRequest.Status.CANCELLED
+        else:
+            method = TaskAssignment.Method.SWAP if swap_task else TaskAssignment.Method.TRANSFER
+            assign(task, req.target_user_id, method, by=user)
+            if swap_task is not None:
+                assign(swap_task, req.requester_id, method, by=user)
+            cancel_pending_requests(task, swap_task, keep=req)
+            req.status = TaskTransferRequest.Status.ACCEPTED
+        req.save(update_fields=['status', 'responded_at'])
+    if stale:
+        raise TaskConflict('그사이 담당자가 바뀌어서 이 요청은 취소됐어요.')
+    return req

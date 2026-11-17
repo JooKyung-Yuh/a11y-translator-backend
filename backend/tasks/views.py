@@ -1,5 +1,6 @@
+from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,10 +8,24 @@ from rest_framework.views import APIView
 from projects.common import get_project_for
 from scans.permissions import get_scan_for
 
-from .models import Task
+from projects.common import Conflict
+
+from . import team
+from .models import Task, TaskTransferRequest
 from .permissions import get_task_for
-from .serializers import TaskSerializer, TaskUpdateSerializer
-from .services import TaskError, generate_tasks, update_task
+from .serializers import (AssignSerializer, TaskSerializer, TaskUpdateSerializer, TransferRequestCreateSerializer,
+                          TransferRequestSerializer)
+from .services import (TaskConflict, TaskError, TaskForbidden, generate_tasks, reassign, request_transfer, respond_transfer,
+                       update_task)
+
+
+def to_api_error(e: TaskError):
+    """TaskError -> 400, TaskForbidden -> 403, TaskConflict -> 409 (same messages)."""
+    if isinstance(e, TaskForbidden):
+        return PermissionDenied(str(e))
+    if isinstance(e, TaskConflict):
+        return Conflict(str(e))
+    return ValidationError(str(e))
 
 
 class ProjectTasks(APIView):
@@ -70,3 +85,54 @@ class ScanTasks(APIView):
             raise ValidationError(str(e)) from None
         data = {'created': TaskSerializer(created, many=True).data, 'existing': TaskSerializer(existing, many=True).data}
         return Response(data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class TaskAssign(APIView):
+    """K4  POST /api/tasks/<task_id>/assign/  {"assignee_id": <user id> | null}  -- team owner / admin only.
+    Logged in task_assignments (method manual); pending transfer requests on the task are cancelled."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, task_id):
+        task = get_task_for(request.user, task_id)
+        if not team.is_team_admin(request.user, task.project.team_id):
+            raise PermissionDenied('팀 owner·admin 만 직접 배정할 수 있어요.')
+        serializer = AssignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            reassign(task, serializer.validated_data['assignee_id'], by=request.user)
+        except TaskError as e:
+            raise to_api_error(e) from None
+        return Response(TaskSerializer(task).data)
+
+
+class TaskTransferRequests(APIView):
+    """K5  POST /api/tasks/<task_id>/transfer-requests/  {"target_user_id", "swap_task_id"?, "message"?}
+    The task's assignee asks a teammate to take it (or to swap it for the teammate's swap_task)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, task_id):
+        task = get_task_for(request.user, task_id)
+        serializer = TransferRequestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            req = request_transfer(task, request.user, **serializer.validated_data)
+        except TaskError as e:
+            raise to_api_error(e) from None
+        return Response(TransferRequestSerializer(req).data, status=status.HTTP_201_CREATED)
+
+
+class TransferRequestRespond(APIView):
+    """K6  POST /api/transfer-requests/<request_id>/accept/  |  .../reject/  -- only the asked teammate"""
+
+    permission_classes = [IsAuthenticated]
+    accept = None  # set per route
+
+    def post(self, request, request_id):
+        req = get_object_or_404(TaskTransferRequest, pk=request_id)
+        try:
+            req = respond_transfer(req, request.user, accept=self.accept)
+        except TaskError as e:
+            raise to_api_error(e) from None
+        return Response(TransferRequestSerializer(req).data)
