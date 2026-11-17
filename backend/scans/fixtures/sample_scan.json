@@ -1,0 +1,362 @@
+[
+  {
+    "model": "scans.scan",
+    "pk": 1,
+    "fields": {
+      "version": null,
+      "page": null,
+      "target_url": "https://example.com/shop",
+      "status": "done",
+      "scanned_by": 1,
+      "wcag_standard": "wcag_2_1_aa",
+      "viewport_width": 1440,
+      "page_height": 2400,
+      "screenshot_url": null,
+      "snapshot_url": null,
+      "error_message": null,
+      "scanned_at": "2026-11-17T01:00:00Z",
+      "filed_at": null
+    }
+  },
+  {
+    "model": "scans.issue",
+    "pk": 1,
+    "fields": {
+      "scan": 1,
+      "issue_no": 1,
+      "rule_id": "image-alt",
+      "category": "alt_text",
+      "wcag_criterion": "1.1.1",
+      "severity": "critical",
+      "title": "이미지에 설명이 없어요",
+      "description": "화면낭독기 사용자는 이미지 내용을 알 수 없어요",
+      "fingerprint": "6ed9e154e3a9c6291fb93c83b09468e62f74cf9d6a912c43c025ea07afe1ca45",
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 1,
+    "fields": {
+      "issue": 1,
+      "pin_no": 1,
+      "css_selector": "img.hero",
+      "html_snippet": "<img class=\"hero\" src=\"/hero.png\">",
+      "bbox_x": 408,
+      "bbox_y": 75,
+      "bbox_width": 272,
+      "bbox_height": 218
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 2,
+    "fields": {
+      "issue": 1,
+      "pin_no": 2,
+      "css_selector": "img.card-1",
+      "html_snippet": "<img class=\"card-1\" src=\"/c1.png\">",
+      "bbox_x": 65,
+      "bbox_y": 1500,
+      "bbox_width": 180,
+      "bbox_height": 49
+    }
+  },
+  {
+    "model": "scans.issuesuggestion",
+    "pk": 1,
+    "fields": {
+      "issue": 1,
+      "role": "designer",
+      "content": "이미지가 전달하는 의미를 한 문장으로 적어 개발자에게 전달해 주세요.",
+      "code_snippet": null,
+      "extra_data": null,
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issuesuggestion",
+    "pk": 2,
+    "fields": {
+      "issue": 1,
+      "role": "developer",
+      "content": "img 태그에 alt 속성을 추가하세요.",
+      "code_snippet": "alt=\"서비스 소개 일러스트\"",
+      "extra_data": null,
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issue",
+    "pk": 2,
+    "fields": {
+      "scan": 1,
+      "issue_no": 2,
+      "rule_id": "label",
+      "category": "form_label",
+      "wcag_criterion": "4.1.2",
+      "severity": "critical",
+      "title": "입력칸에 이름표가 없어요",
+      "description": "화면낭독기가 \"편집창\"이라고만 읽어요",
+      "fingerprint": "34374ecf86d49cb60369c07630736ecb796071dbb425954f88c36333ff2ffe0a",
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 3,
+    "fields": {
+      "issue": 2,
+      "pin_no": 3,
+      "css_selector": "input#email",
+      "html_snippet": "<input id=\"email\" type=\"text\" placeholder=\"이메일을 입력하세요\">",
+      "bbox_x": 54,
+      "bbox_y": 378,
+      "bbox_width": 245,
+      "bbox_height": 33
+    }
+  },
+  {
+    "model": "scans.issue",
+    "pk": 3,
+    "fields": {
+      "scan": 1,
+      "issue_no": 3,
+      "rule_id": "color-contrast",
+      "category": "color_contrast",
+      "wcag_criterion": "1.4.3",
+      "severity": "serious",
+      "title": "글자와 배경의 색 대비가 부족해요",
+      "description": "저시력 사용자는 글자를 읽기 어려워요",
+      "fingerprint": "e25ff47fee0e041774a1e15c74aff4856c64f2df7d8dcddba030edc69c22faf9",
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 4,
+    "fields": {
+      "issue": 3,
+      "pin_no": 4,
+      "css_selector": ".hero .sub",
+      "html_snippet": "<p class=\"sub\">누구나 편하게 사용할 수 있는 화면을 만들어요.</p>",
+      "bbox_x": 54,
+      "bbox_y": 178,
+      "bbox_width": 251,
+      "bbox_height": 24
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 5,
+    "fields": {
+      "issue": 3,
+      "pin_no": 5,
+      "css_selector": "button.cta-secondary",
+      "html_snippet": "<button class=\"cta-secondary\">자세히 보기</button>",
+      "bbox_x": 161,
+      "bbox_y": 224,
+      "bbox_width": 102,
+      "bbox_height": 33
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 6,
+    "fields": {
+      "issue": 3,
+      "pin_no": 6,
+      "css_selector": ".footer-note",
+      "html_snippet": "<span class=\"footer-note\">© Example</span>",
+      "bbox_x": 54,
+      "bbox_y": 2300,
+      "bbox_width": 300,
+      "bbox_height": 16
+    }
+  },
+  {
+    "model": "scans.issuesuggestion",
+    "pk": 3,
+    "fields": {
+      "issue": 3,
+      "role": "designer",
+      "content": "글자색을 #616161 정도로 어둡게 바꾸면 대비가 6.2:1이 돼요.",
+      "code_snippet": null,
+      "extra_data": {
+        "fix_options": [
+          {
+            "color": "#767676",
+            "ratio": "4.5 : 1",
+            "label": "최소 기준"
+          },
+          {
+            "color": "#616161",
+            "ratio": "6.2 : 1",
+            "label": "여유 있게 통과"
+          }
+        ]
+      },
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issuesuggestion",
+    "pk": 4,
+    "fields": {
+      "issue": 3,
+      "role": "developer",
+      "content": "색상 값을 변수로 두면 한 번에 고칠 수 있어요.",
+      "code_snippet": ".cta-secondary { color: #616161; }",
+      "extra_data": null,
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issue",
+    "pk": 4,
+    "fields": {
+      "scan": 1,
+      "issue_no": 4,
+      "rule_id": "html-has-lang",
+      "category": "other",
+      "wcag_criterion": "3.1.1",
+      "severity": "serious",
+      "title": "페이지 언어가 지정되지 않았어요",
+      "description": "화면낭독기가 한국어를 다른 언어 발음으로 읽을 수 있어요",
+      "fingerprint": "a6c4640b899af8d628616bc2e4676c1ca25e2c561ea0eb106953bb57fed96df1",
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 7,
+    "fields": {
+      "issue": 4,
+      "pin_no": 7,
+      "css_selector": "html",
+      "html_snippet": "<html>",
+      "bbox_x": 0,
+      "bbox_y": 0,
+      "bbox_width": 1440,
+      "bbox_height": 2400
+    }
+  },
+  {
+    "model": "scans.issue",
+    "pk": 5,
+    "fields": {
+      "scan": 1,
+      "issue_no": 5,
+      "rule_id": "link-name",
+      "category": "other",
+      "wcag_criterion": "4.1.2",
+      "severity": "serious",
+      "title": "링크에 이름이 없어요",
+      "description": "화면낭독기 사용자는 링크가 어디로 가는지 알 수 없어요",
+      "fingerprint": "81d885f9811d56ed06ad2811b42a08fe8bbf9d1ddba9f337dfc790f8a920de0d",
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 8,
+    "fields": {
+      "issue": 5,
+      "pin_no": 8,
+      "css_selector": "a.icon-only",
+      "html_snippet": "<a class=\"icon-only\" href=\"/cart\"><svg></svg></a>",
+      "bbox_x": null,
+      "bbox_y": null,
+      "bbox_width": null,
+      "bbox_height": null
+    }
+  },
+  {
+    "model": "scans.issue",
+    "pk": 6,
+    "fields": {
+      "scan": 1,
+      "issue_no": 6,
+      "rule_id": "target-size",
+      "category": "keyboard",
+      "wcag_criterion": "2.5.8",
+      "severity": "serious",
+      "title": "누르는 영역이 너무 작아요",
+      "description": "손 떨림이 있거나 터치하는 사용자가 누르기 어려워요",
+      "fingerprint": "b715be5b0d4f60ac5cc675158ee2662bc7ee7fa08f0b6428170c50342c861e29",
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 9,
+    "fields": {
+      "issue": 6,
+      "pin_no": 9,
+      "css_selector": "nav .menu-toggle",
+      "html_snippet": "<button class=\"menu-toggle\"></button>",
+      "bbox_x": 472,
+      "bbox_y": 10,
+      "bbox_width": 16,
+      "bbox_height": 16
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 10,
+    "fields": {
+      "issue": 6,
+      "pin_no": 10,
+      "css_selector": ".promo .close",
+      "html_snippet": "<button class=\"close\">x</button>",
+      "bbox_x": null,
+      "bbox_y": null,
+      "bbox_width": null,
+      "bbox_height": null
+    }
+  },
+  {
+    "model": "scans.issue",
+    "pk": 7,
+    "fields": {
+      "scan": 1,
+      "issue_no": 7,
+      "rule_id": "region",
+      "category": "other",
+      "wcag_criterion": null,
+      "severity": "moderate",
+      "title": "All page content should be contained by landmarks",
+      "description": "Ensure all page content is contained by landmarks",
+      "fingerprint": "129dc22d498491ecdd6d3974a70b6b1758d2c432a2a724b595c6b041f1ae517b",
+      "created_at": "2026-11-17T01:00:00Z"
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 11,
+    "fields": {
+      "issue": 7,
+      "pin_no": 11,
+      "css_selector": ".promo",
+      "html_snippet": "<div class=\"promo\">할인 안내</div>",
+      "bbox_x": 1100,
+      "bbox_y": 30,
+      "bbox_width": 300,
+      "bbox_height": 60
+    }
+  },
+  {
+    "model": "scans.issueelement",
+    "pk": 12,
+    "fields": {
+      "issue": 7,
+      "pin_no": 12,
+      "css_selector": "footer .legal",
+      "html_snippet": "<p class=\"legal\">이용약관</p>",
+      "bbox_x": null,
+      "bbox_y": null,
+      "bbox_width": null,
+      "bbox_height": null
+    }
+  }
+]
