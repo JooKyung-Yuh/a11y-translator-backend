@@ -1,6 +1,7 @@
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -10,7 +11,7 @@ from rest_framework.views import APIView
 from scans.permissions import can_access_scan, get_scan_for
 
 from .models import Comment
-from .serializers import CommentCreateSerializer, CommentSerializer, CommentUpdateSerializer
+from .serializers import CommentCreateSerializer, CommentSerializer, CommentUpdateSerializer, ResolveSerializer
 from .services import save_mentions
 
 
@@ -90,3 +91,24 @@ class CommentDetail(APIView):
         ensure_author(request.user, comment)
         comment.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CommentResolve(APIView):
+    """C5  POST /api/comments/<comment_id>/resolve/  {"resolved": true (default) | false}
+    Resolves or reopens a whole thread, so only its first comment takes it. Anyone who can open the scan."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, comment_id):
+        comment = get_comment_for(request.user, comment_id)
+        if comment.parent_id is not None:
+            raise ValidationError('스레드의 첫 코멘트에서 해결·다시 열기를 해 주세요.')
+        serializer = ResolveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if serializer.validated_data['resolved']:
+            if comment.resolved_at is None:  # resolving twice keeps who resolved it first
+                comment.resolved_by, comment.resolved_at = request.user, timezone.now()
+        else:
+            comment.resolved_by, comment.resolved_at = None, None
+        comment.save(update_fields=['resolved_by', 'resolved_at'])
+        return Response(CommentSerializer(with_details(Comment.objects).get(pk=comment.pk)).data)

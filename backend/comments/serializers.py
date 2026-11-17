@@ -102,3 +102,9 @@ class CommentUpdateSerializer(serializers.Serializer):
                 raise serializers.ValidationError('답글에는 핀을 꽂을 수 없어요.')
             check_pin(self.instance.scan, attrs['pin_x'], attrs['pin_y'])
         return attrs
+
+
+class ResolveSerializer(serializers.Serializer):
+    """C5"""
+
+    resolved = serializers.BooleanField(default=True)

@@ -175,3 +175,38 @@ class EditDeleteCommentTests(CommentSetup, TestCase):
 
     def test_missing_comment_is_404(self):
         self.assertEqual(self.client_.delete('/api/comments/999999/').status_code, 404)
+
+
+class ResolveThreadTests(CommentSetup, TestCase):
+    """C5  POST /api/comments/<comment_id>/resolve/"""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.post({'body': 'root'}).data['comment_id']
+        self.reply = self.post({'body': 'reply', 'parent_comment_id': self.root}).data['comment_id']
+        self.url_ = f'/api/comments/{self.root}/resolve/'
+
+    def test_resolve_then_reopen(self):
+        mate = api_client(self.seoyeon)  # not the author: anyone on the project may resolve
+        res = mate.post(self.url_)
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['resolved'], res.data['resolved_by']), (True, self.seoyeon.pk))
+        self.assertIsNotNone(res.data['resolved_at'])
+        res = mate.post(self.url_, {'resolved': False}, format='json')
+        self.assertEqual((res.data['resolved'], res.data['resolved_by'], res.data['resolved_at']), (False, None, None))
+
+    def test_resolving_twice_keeps_the_first_resolver(self):
+        self.client_.post(self.url_)
+        res = api_client(self.seoyeon).post(self.url_, {'resolved': True}, format='json')
+        self.assertEqual(res.data['resolved_by'], self.minjun.pk)
+
+    def test_the_whole_thread_shows_resolved(self):
+        self.client_.post(self.url_)
+        data = {c['comment_id']: c['resolved'] for c in self.client_.get(self.url).data}
+        self.assertEqual(data, {self.root: True, self.reply: True})
+
+    def test_replies_cannot_be_resolved_on_their_own(self):
+        self.assertEqual(self.client_.post(f'/api/comments/{self.reply}/resolve/').status_code, 400)
+
+    def test_outsider_gets_403(self):
+        self.assertEqual(api_client(make_user()).post(self.url_).status_code, 403)
