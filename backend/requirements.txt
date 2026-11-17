@@ -1,4 +1,8 @@
 asgiref==3.13.0
 django==5.2.18
 djangorestframework==3.18.3
+greenlet==3.5.6
+playwright==1.64.1
+pyee==14.0.0
 sqlparse==0.6.0
+typing_extensions==4.16.0
