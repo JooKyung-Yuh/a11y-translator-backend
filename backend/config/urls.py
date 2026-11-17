@@ -22,4 +22,5 @@ urlpatterns = [
     path('api/', include('projects.urls')),
     path('api/', include('scans.urls')),
     path('api/', include('comments.urls')),
+    path('api/', include('tasks.urls')),
 ]
