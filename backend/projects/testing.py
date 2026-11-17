@@ -7,10 +7,18 @@ import itertools
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
 
 from .models import Project, ProjectPage, ProjectVersion
 
 _seq = itertools.count(1)
+
+
+def api_client(user=None):
+    client = APIClient()
+    if user:
+        client.force_authenticate(user)
+    return client
 
 
 def make_user(name='u'):
