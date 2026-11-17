@@ -10,6 +10,14 @@ COMMENT_FIELDS = ['comment_id', 'scan_id', 'issue_id', 'task_id', 'parent_commen
 BODY_MAX = 5000
 
 
+def check_pin(scan, pin_x, pin_y) -> None:
+    """Both or neither, and inside the scanned page (viewport_width x page_height)."""
+    if (pin_x is None) != (pin_y is None):
+        raise serializers.ValidationError('pin_x 와 pin_y 는 함께 보내야 해요.')
+    if pin_x is not None and (pin_x > scan.viewport_width or (scan.page_height and pin_y > scan.page_height)):
+        raise serializers.ValidationError('핀이 검사 화면 밖에 있어요.')
+
+
 class CommentSerializer(serializers.ModelSerializer):
     scan_id = serializers.IntegerField(read_only=True)
     issue_id = serializers.IntegerField(read_only=True)
@@ -61,10 +69,7 @@ class CommentCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError(errors)
 
         pin_x, pin_y = attrs.get('pin_x'), attrs.get('pin_y')
-        if (pin_x is None) != (pin_y is None):
-            raise serializers.ValidationError('pin_x 와 pin_y 는 함께 보내야 해요.')
-        if pin_x is not None and (pin_x > scan.viewport_width or (scan.page_height and pin_y > scan.page_height)):
-            raise serializers.ValidationError('핀이 검사 화면 밖에 있어요.')
+        check_pin(scan, pin_x, pin_y)
 
         if parent is not None:
             root = parent.parent or parent
@@ -74,3 +79,26 @@ class CommentCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError('답글은 원래 코멘트와 같은 이슈·할 일에 달려요.')
             issue_id, task_id, parent = root.issue_id, root.task_id, root
         return {'body': attrs['body'], 'issue_id': issue_id, 'task_id': task_id, 'parent': parent, 'pin_x': pin_x, 'pin_y': pin_y}
+
+
+class CommentUpdateSerializer(serializers.Serializer):
+    """C3: the author edits the body and / or moves the pin (first comments only; send pin_x and pin_y together)."""
+
+    FIELDS = ('body', 'pin_x', 'pin_y')
+    body = serializers.CharField(max_length=BODY_MAX, required=False)
+    pin_x = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    pin_y = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+
+    def validate(self, attrs):
+        unknown = sorted(set(self.initial_data) - set(self.FIELDS))
+        if unknown:
+            raise serializers.ValidationError(f'여기서는 바꿀 수 없는 값이에요: {", ".join(unknown)}')
+        if not attrs:
+            raise serializers.ValidationError('바꿀 값(body, pin_x, pin_y)을 보내 주세요.')
+        if 'pin_x' in attrs or 'pin_y' in attrs:
+            if ('pin_x' in attrs) != ('pin_y' in attrs):
+                raise serializers.ValidationError('pin_x 와 pin_y 는 함께 보내야 해요.')
+            if self.instance.parent_id is not None:
+                raise serializers.ValidationError('답글에는 핀을 꽂을 수 없어요.')
+            check_pin(self.instance.scan, attrs['pin_x'], attrs['pin_y'])
+        return attrs

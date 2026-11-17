@@ -126,3 +126,52 @@ class ListCommentsTests(CommentSetup, TestCase):
 
     def test_outsider_gets_403(self):
         self.assertEqual(api_client(make_user()).get(self.url).status_code, 403)
+
+
+class EditDeleteCommentTests(CommentSetup, TestCase):
+    """C3  PATCH / C4  DELETE  /api/comments/<comment_id>/"""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.post({'body': '@민준호 처음', 'pin_x': 10, 'pin_y': 10}).data['comment_id']
+        self.reply = self.post({'body': 'reply', 'parent_comment_id': self.root}).data['comment_id']
+        self.root_url = f'/api/comments/{self.root}/'
+
+    def patch(self, data, url=None, client=None):
+        return (client or self.client_).patch(url or self.root_url, data, format='json')
+
+    def test_edit_body_rereads_mentions(self):
+        res = self.patch({'body': '@서연 으로 바꿀게요'})
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['body'], res.data['mentions']), ('@서연 으로 바꿀게요', [self.seoyeon.pk]))
+        self.assertEqual(list(CommentMention.objects.filter(comment_id=self.root).values_list('mentioned_user_id', flat=True)),
+                         [self.seoyeon.pk])
+
+    def test_move_the_pin(self):
+        res = self.patch({'pin_x': 200, 'pin_y': 300})
+        self.assertEqual((res.data['pin_x'], res.data['pin_y']), (200, 300))
+        self.assertEqual(self.patch({'pin_x': 200}).status_code, 400)
+        self.assertEqual(self.patch({'pin_x': 5000, 'pin_y': 1}).status_code, 400)
+        self.assertEqual(self.patch({'pin_x': 1, 'pin_y': 1}, url=f'/api/comments/{self.reply}/').status_code, 400)
+
+    def test_nothing_or_unknown_fields_are_400(self):
+        self.assertEqual(self.patch({}).status_code, 400)
+        self.assertEqual(self.patch({'issue_id': self.issue.pk}).status_code, 400)
+
+    def test_only_the_author(self):
+        mate = api_client(self.seoyeon)
+        self.assertEqual(self.patch({'body': 'x'}, client=mate).status_code, 403)
+        self.assertEqual(mate.delete(self.root_url).status_code, 403)
+        self.assertEqual(api_client(make_user()).delete(self.root_url).status_code, 403)
+
+    def test_delete_takes_the_replies(self):
+        self.assertEqual(self.client_.delete(self.root_url).status_code, 204)
+        self.assertFalse(Comment.objects.filter(pk__in=[self.root, self.reply]).exists())
+        self.assertFalse(CommentMention.objects.exists())
+
+    def test_delete_a_reply_only(self):
+        self.assertEqual(self.client_.delete(f'/api/comments/{self.reply}/').status_code, 204)
+        self.assertTrue(Comment.objects.filter(pk=self.root).exists())
+
+    def test_missing_comment_is_404(self):
+        self.assertEqual(self.client_.delete('/api/comments/999999/').status_code, 404)

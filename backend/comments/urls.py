@@ -9,4 +9,5 @@ from . import views
 # C5 POST   /api/comments/<comment_id>/resolve/
 urlpatterns = [
     path('scans/<int:scan_id>/comments/', views.ScanComments.as_view(), name='scan-comments'),
+    path('comments/<int:comment_id>/', views.CommentDetail.as_view(), name='comment-detail'),
 ]

@@ -1,20 +1,34 @@
 from django.db import transaction
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from scans.permissions import get_scan_for
+from scans.permissions import can_access_scan, get_scan_for
 
 from .models import Comment
-from .serializers import CommentCreateSerializer, CommentSerializer
+from .serializers import CommentCreateSerializer, CommentSerializer, CommentUpdateSerializer
 from .services import save_mentions
 
 
 def with_details(comments):
     return comments.select_related('author', 'parent').prefetch_related('mentions')
+
+
+def get_comment_for(user, comment_id) -> Comment:
+    """404 when the comment does not exist, 403 when the user may not open its scan."""
+    comment = get_object_or_404(Comment.objects.select_related('scan__version'), pk=comment_id)
+    if not can_access_scan(user, comment.scan):
+        raise PermissionDenied()
+    return comment
+
+
+def ensure_author(user, comment) -> None:
+    if comment.author_id != user.pk:
+        raise PermissionDenied('작성자만 고치거나 지울 수 있어요.')
 
 
 class ScanComments(APIView):
@@ -51,3 +65,28 @@ class ScanComments(APIView):
             save_mentions(comment)
         comment = with_details(Comment.objects).get(pk=comment.pk)
         return Response(CommentSerializer(comment).data, status=status.HTTP_201_CREATED)
+
+
+class CommentDetail(APIView):
+    """C3  PATCH  /api/comments/<comment_id>/  -- the author edits the body / moves the pin; @mentions are re-read
+    C4  DELETE /api/comments/<comment_id>/  -- the author deletes it; replies go with it"""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, comment_id):
+        comment = get_comment_for(request.user, comment_id)
+        ensure_author(request.user, comment)
+        serializer = CommentUpdateSerializer(comment, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            for name, value in serializer.validated_data.items():
+                setattr(comment, name, value)
+            comment.save()
+            save_mentions(comment)
+        return Response(CommentSerializer(with_details(Comment.objects).get(pk=comment.pk)).data)
+
+    def delete(self, request, comment_id):
+        comment = get_comment_for(request.user, comment_id)
+        ensure_author(request.user, comment)
+        comment.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
