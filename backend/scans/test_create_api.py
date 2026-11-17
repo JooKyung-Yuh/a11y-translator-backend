@@ -19,6 +19,7 @@ class ScanCreateTests(MediaMixin, TestCase):
     """S1  POST /api/scans/"""
 
     def setUp(self):
+        super().setUp()  # MediaMixin: MEDIA_ROOT points at a temp folder, so nothing is written to the real media/
         self.user = make_user('runner')
         self.url = '/api/scans/'
         dns = resolves_to('93.184.216.34')  # every name resolves to a public address
