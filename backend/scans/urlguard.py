@@ -1,13 +1,13 @@
-"""Keeps the scan browser away from the server's own network (SSRF guard).
+"""Decides which addresses a scan may reach (SSRF guard): only public internet, never the server's own network.
 
 The server opens whatever URL a user types, so a request must never reach loopback, private networks,
 link-local addresses (cloud metadata is 169.254.169.254) or other non-public ranges.
-`check_url` is used twice: when a scan is requested (S1), and by the runner for every request the
-browser makes -- redirects and sub-resources included.
 
-ponytail: the name is resolved here and again by the browser, so a DNS answer that changes in between
-(DNS rebinding) is not covered; upgrade path = give the browser the checked IP (host-resolver-rules) or
-run it in a network namespace without access to internal addresses.
+Two users of this module:
+  * `check_url`        -- S1 rejects a bad URL up front (early, friendly feedback).
+  * `vetted_addresses` -- the egress proxy (scans.egress) that the scan browser is forced through. That is
+    the real boundary: it sees every request incl. each redirect hop and sub-resource, and it connects to the
+    addresses returned here, so a DNS answer cannot change between the check and the connection.
 """
 import ipaddress
 import re
@@ -19,6 +19,10 @@ from django.conf import settings
 
 class BlockedUrl(ValueError):
     """Message is meant to be shown to the user as is."""
+
+
+PRIVATE = '내부망이나 이 서버 자신을 가리키는 주소는 검사할 수 없어요.'
+BAD_FORMAT = '주소 형식이 올바르지 않아요.'
 
 
 def allow_private_hosts() -> bool:
@@ -66,6 +70,35 @@ def browser_ipv4(host: str) -> str | None:
     return str(ipaddress.IPv4Address(value))
 
 
+def vetted_addresses(host: str, port: int | None = None) -> list[str]:
+    """Addresses the browser may connect to for `host`. Raises BlockedUrl; [] when the name does not resolve.
+
+    `host` is canonicalised the way a browser does it (%-escapes, 127。0。0。1 style dots, IDN, odd IPv4
+    spellings). With SCAN_ALLOW_PRIVATE_HOSTS (development) any address is allowed.
+    """
+    try:
+        host = unquote(host).encode('idna').decode('ascii')
+    except UnicodeError:
+        raise BlockedUrl(BAD_FORMAT) from None
+    literal = host if ':' in host else browser_ipv4(host)  # IPv6 / IPv4 literals need no lookup
+    if literal is not None:
+        try:
+            public = _is_public(literal)
+        except ValueError:
+            raise BlockedUrl(BAD_FORMAT) from None
+        if not public and not allow_private_hosts():
+            raise BlockedUrl(PRIVATE)
+        return [literal]
+    try:
+        infos = socket.getaddrinfo(host, port)
+    except (socket.gaierror, UnicodeError):
+        return []
+    addresses = list(dict.fromkeys(info[4][0] for info in infos))
+    if not allow_private_hosts() and not all(_is_public(a) for a in addresses):  # one private answer is enough to refuse
+        raise BlockedUrl(PRIVATE)
+    return addresses
+
+
 def check_url(url: str) -> None:
     """Raises BlockedUrl unless `url` is http(s) and its host points only to public addresses.
 
@@ -75,30 +108,9 @@ def check_url(url: str) -> None:
         parts = urlsplit(url)
         hostname = parts.hostname
     except ValueError:  # e.g. a malformed [IPv6] bracket
-        raise BlockedUrl('주소 형식이 올바르지 않아요.') from None
+        raise BlockedUrl(BAD_FORMAT) from None
     if parts.scheme not in ('http', 'https') or not hostname:
         raise BlockedUrl('http 또는 https 주소만 검사할 수 있어요.')
     if parts.username is not None or parts.password is not None:
         raise BlockedUrl('주소에 아이디·비밀번호를 넣을 수 없어요.')
-    try:  # what the browser will connect to: %-escapes decoded, 127。0。0。1 style dots and IDN folded to ASCII
-        host = unquote(hostname).encode('idna').decode('ascii')
-    except UnicodeError:
-        raise BlockedUrl('주소 형식이 올바르지 않아요.') from None
-    if allow_private_hosts():
-        return
-    private = BlockedUrl('내부망이나 이 서버 자신을 가리키는 주소는 검사할 수 없어요.')
-    literal = host if ':' in host else browser_ipv4(host)  # IPv6 / IPv4 literals need no lookup
-    if literal is not None:
-        try:
-            public = _is_public(literal)
-        except ValueError:
-            raise BlockedUrl('주소 형식이 올바르지 않아요.') from None
-        if not public:
-            raise private
-        return
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except socket.gaierror:
-        return
-    if not all(_is_public(info[4][0]) for info in infos):
-        raise private
+    vetted_addresses(hostname)
