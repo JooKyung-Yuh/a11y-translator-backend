@@ -1,21 +1,10 @@
-import itertools
-
-from django.apps import apps
-from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 
-from projects.models import Project, ProjectPage, ProjectVersion
+from projects.testing import make_page, make_project, make_user, make_version
 
 from .models import Issue, IssueElement, IssueSuggestion, Scan
-
-
-_seq = itertools.count(1)
-
-
-def make_user(name='u'):
-    return get_user_model().objects.create_user(f'{name}{next(_seq)}@example.com', 'pw', name=name)
 
 
 def make_scan(user=None, **kw):
@@ -70,12 +59,8 @@ class ScanModelTests(TestCase):
         self.assertEqual(Issue.objects.count() + IssueElement.objects.count() + IssueSuggestion.objects.count(), 0)
 
     def test_deleting_project_cascades_to_scans(self):
-        user = make_user()
-        team = apps.get_model('teams', 'Team').objects.create(name='t', created_by=user)
-        project = Project.objects.create(team=team, name='p', base_url='https://example.com', created_by=user)
-        version = ProjectVersion.objects.create(project=project, version_no=1, created_by=user)
-        page = ProjectPage.objects.create(project=project, url='https://example.com')
-        make_scan(user, version=version, page=page)
+        project = make_project()
+        make_scan(project.created_by, version=make_version(project), page=make_page(project))
         project.delete()
         self.assertEqual(Scan.objects.count(), 0)
 
