@@ -21,8 +21,8 @@ def api_client(user=None):
     return client
 
 
-def make_user(name='u'):
-    return get_user_model().objects.create_user(f'{name}{next(_seq)}@example.com', 'pw', name=name)
+def make_user(name='u', **extra):
+    return get_user_model().objects.create_user(f'{name}{next(_seq)}@example.com', 'pw', name=name, **extra)
 
 
 def add_member(team, user):

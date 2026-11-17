@@ -1,8 +1,10 @@
 import logging
 
+from django.apps import apps
+from django.core.exceptions import FieldError
 from django.db import transaction
 
-from .models import Scan
+from .models import Issue, Scan
 from .signals import scan_completed
 
 logger = logging.getLogger(__name__)
@@ -29,3 +31,22 @@ def complete_scan(scan: Scan) -> bool:
     scan.status, scan.error_message = Scan.Status.DONE, None
     transaction.on_commit(lambda: _announce(scan))
     return True
+
+
+def linked_task(scan: Scan, issue: Issue):
+    """The task C created for this issue (same project + same fingerprint), or None.
+
+    C's `tasks.Task` is looked up lazily so B does not import C's code (no import cycle, and B works
+    before C is merged). Read-only; only the schema columns project_id / issue_fingerprint are used.
+    """
+    if scan.version_id is None or not issue.fingerprint:  # unfiled scans have no project, hence no tasks
+        return None
+    try:
+        task_model = apps.get_model('tasks', 'Task')
+    except LookupError:
+        return None
+    try:
+        return task_model.objects.filter(project_id=scan.version.project_id, issue_fingerprint=issue.fingerprint).first()
+    except FieldError:
+        logger.warning('tasks.Task has no project_id / issue_fingerprint field; linked task skipped')
+        return None
