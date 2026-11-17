@@ -65,11 +65,22 @@ def update_task(task: Task, changes: dict) -> Task:
     return task
 
 
+def reopen_if_found_again(task: Task, scan) -> bool:
+    """C-10: a task marked done whose problem shows up again in a scan taken after it was completed goes back to todo
+    (assignee kept). A scan older than the completion (e.g. K2 called again on an old scan) changes nothing."""
+    if task.status != Task.Status.DONE or task.completed_at is None or scan.scanned_at <= task.completed_at:
+        return False
+    task.status, task.completed_at = Task.Status.TODO, None
+    task.save(update_fields=['status', 'completed_at', 'updated_at'])
+    return True
+
+
 def generate_tasks(scan) -> tuple[list[Task], list[Task]]:
     """K2: one task per issue of a filed, finished scan, auto-assigned by role_rules. Returns (created, existing).
 
     An issue whose fingerprint already has a task in the project gets no new task (UQ_task_fingerprint):
-    calling this twice, or for a later scan of the same page, attaches to the existing task.
+    calling this twice, or for a later scan of the same page, attaches to the existing task (C-10), which is
+    reopened if it was done before this scan found the problem again.
     """
     if scan.version_id is None:
         raise TaskError('프로젝트에 분류된 검사에서만 할 일을 만들 수 있어요.')
@@ -84,6 +95,7 @@ def generate_tasks(scan) -> tuple[list[Task], list[Task]]:
             if issue.fingerprint:
                 task = Task.objects.filter(project=project, issue_fingerprint=issue.fingerprint).first()
             if task is not None:
+                reopen_if_found_again(task, scan)
                 existing.append(task)
                 continue
             work_role = rules.get(issue.category) or rules.get(FALLBACK_CATEGORY)
