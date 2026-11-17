@@ -1,10 +1,25 @@
 """Access checks and errors shared by B's views. A's apps are touched only here (and in testing.py)."""
 from django.apps import apps
 from django.shortcuts import get_object_or_404
+from rest_framework import serializers
 from rest_framework.exceptions import APIException, PermissionDenied
 from teams.permissions import can_access_project  # provided by A (A-04); signature from README
 
 from .models import Project
+from .urlnorm import InvalidUrl, normalize_url
+
+URL_MAX = 700  # projects.base_url / project_pages.url / scans.target_url are VARCHAR(700)
+
+
+def clean_url(value: str) -> str:
+    """Same rules as the frontend (see urlnorm); the stored value is the normalized one."""
+    try:
+        url = normalize_url(value)
+    except InvalidUrl as e:
+        raise serializers.ValidationError(str(e)) from None
+    if len(url) > URL_MAX:
+        raise serializers.ValidationError('주소가 너무 길어요.')
+    return url
 
 
 class Conflict(APIException):

@@ -2,9 +2,13 @@ from django.db.models import Count
 from django.urls import reverse
 from rest_framework import serializers
 
+from projects.common import clean_url
+from projects.models import ProjectPage, ProjectVersion
+
 from .models import Issue, IssueElement, IssueSuggestion, Scan
 from .rules import CATEGORIES, SEVERITY_ORDER
-from .services import linked_task
+from .services import InvalidScanRequest, check_filing_target, linked_task
+from .urlguard import BlockedUrl, check_url
 
 
 class ScanSerializer(serializers.ModelSerializer):
@@ -24,6 +28,47 @@ class ScanSerializer(serializers.ModelSerializer):
     def get_screenshot_url(self, scan):
         """The column holds an internal storage path; clients get the S5 URL (None while there is no capture)."""
         return reverse('scan-screenshot', args=[scan.pk]) if scan.screenshot_url else None
+
+
+class FilingTargetSerializer(serializers.Serializer):
+    """version_id + page_id as sent by the client; `validate` turns them into the objects (`version`, `page`)."""
+
+    version_id = serializers.IntegerField(required=False, allow_null=True)
+    page_id = serializers.IntegerField(required=False, allow_null=True)
+    require_target = False  # P5 needs both ids, S1 may omit both
+
+    def validate(self, attrs):
+        version = page = None
+        if attrs.get('version_id') is not None:
+            version = ProjectVersion.objects.select_related('project').filter(pk=attrs['version_id']).first()
+            if version is None:
+                raise serializers.ValidationError({'version_id': ['존재하지 않는 버전이에요.']})
+        if attrs.get('page_id') is not None:
+            page = ProjectPage.objects.filter(pk=attrs['page_id']).first()
+            if page is None:
+                raise serializers.ValidationError({'page_id': ['존재하지 않는 페이지예요.']})
+        try:
+            if self.require_target and version is None and page is None:
+                raise InvalidScanRequest('version_id 와 page_id 를 모두 보내야 해요.')
+            check_filing_target(version, page)  # both or neither, same project
+        except InvalidScanRequest as e:
+            raise serializers.ValidationError(str(e)) from None
+        attrs['version'], attrs['page'] = version, page
+        return attrs
+
+
+class ScanCreateSerializer(FilingTargetSerializer):
+    """S1 body: target_url (+ optional version_id and page_id together)."""
+
+    target_url = serializers.CharField(max_length=2000)
+
+    def validate_target_url(self, value):
+        url = clean_url(value)
+        try:
+            check_url(url)  # early answer; the worker's egress proxy enforces it again for every request
+        except BlockedUrl as e:
+            raise serializers.ValidationError(str(e)) from None
+        return url
 
 
 class ScanDetailSerializer(ScanSerializer):

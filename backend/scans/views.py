@@ -1,18 +1,37 @@
 from django.db.models import Count, Prefetch
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.negotiation import BaseContentNegotiation
-from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from teams.permissions import can_access_project  # provided by A (A-04)
 
 from .models import IssueElement, IssueSuggestion
 from .permissions import get_scan_for
-from .serializers import IssueDetailSerializer, IssueSerializer, ScanDetailSerializer
+from .serializers import IssueDetailSerializer, IssueSerializer, ScanCreateSerializer, ScanDetailSerializer, ScanSerializer
+from .services import create_scan
 from .storage import resolve
 
 ISSUE_FILTERS = ('severity', 'category', 'rule_id')
+
+
+class ScanList(APIView):
+    """S1  POST /api/scans/  -- queue a scan of a URL (optionally straight into a project: version_id + page_id).
+    Returns at once with status "queued"; the worker (manage.py run_scan_worker) does the scanning."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = ScanCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if data['version'] is not None and not can_access_project(request.user, data['version'].project):
+            raise PermissionDenied()
+        scan = create_scan(request.user, data['target_url'], data['version'], data['page'])
+        return Response(ScanSerializer(scan).data, status=status.HTTP_201_CREATED)
 
 
 def scan_issues(scan):
