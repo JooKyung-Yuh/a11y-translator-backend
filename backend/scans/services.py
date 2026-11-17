@@ -170,12 +170,13 @@ def save_result(scan: Scan, result: RunResult) -> None:
         raise
 
 
-def process(scan: Scan, run=None) -> None:
+def process(scan: Scan, run=None, replay_from=None) -> None:
     """Scan one claimed scan to the end. Never raises for a scan's own problems: they become `failed`
-    with a message the user can read."""
+    with a message the user can read. `replay_from` = a page copy (zip) to scan instead of the live site."""
     run = run or run_scan  # looked up at call time so tests can swap the runner
+    options = {'replay_from': replay_from} if replay_from is not None else {'record_snapshot': True}
     try:
-        result = run(scan.target_url, scan.wcag_standard, viewport_width=scan.viewport_width, record_snapshot=True)
+        result = run(scan.target_url, scan.wcag_standard, viewport_width=scan.viewport_width, **options)
     except ScanFailed as e:
         fail_scan(scan, str(e))
         return
@@ -190,3 +191,38 @@ def process(scan: Scan, run=None) -> None:
         fail_scan(scan, '검사 결과를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
     finally:
         result.discard()  # the temporary copy; the stored one lives under MEDIA_ROOT
+
+
+# --- scanning a saved page copy again (B-11) ---------------------------------------------------
+
+
+def rescan_from_snapshot(scan: Scan, run=None) -> Scan:
+    """Scan the page copy saved with `scan` again, without the network, and return the new scan.
+
+    The new scan is unfiled, belongs to the same user, has the same URL and standard, and keeps pointing at the
+    same copy (snapshot_url). It runs right here (not through the queue) and ends `done` or `failed` like any scan.
+    ponytail: if the process is killed mid-way the row stays `running`, and a worker restart would then queue it
+    against the live site; acceptable for an on-demand tool, add a marker column if it ever matters.
+    """
+    if not scan.snapshot_url:
+        raise InvalidScanRequest('이 검사에는 저장된 사본이 없어요.')
+    copy = storage.resolve(scan.snapshot_url)
+    if copy is None or not copy.is_file():
+        raise InvalidScanRequest('저장된 사본 파일을 찾을 수 없어요.')
+    again = Scan.objects.create(
+        target_url=scan.target_url, scanned_by_id=scan.scanned_by_id, wcag_standard=scan.wcag_standard,
+        viewport_width=scan.viewport_width, status=Scan.Status.RUNNING, snapshot_url=scan.snapshot_url,
+    )
+    process(again, run=run, replay_from=copy)
+    return again
+
+
+def compare_scans(before: Scan, after: Scan) -> dict:
+    """Which problems (by fingerprint, shown as rule ids) two scans have in common and which only one has."""
+    old = dict(Issue.objects.filter(scan=before).values_list('fingerprint', 'rule_id'))
+    new = dict(Issue.objects.filter(scan=after).values_list('fingerprint', 'rule_id'))
+    return {
+        'same': sorted(old[f] for f in old.keys() & new.keys()),
+        'only_before': sorted(old[f] for f in old.keys() - new.keys()),
+        'only_after': sorted(new[f] for f in new.keys() - old.keys()),
+    }

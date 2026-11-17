@@ -19,7 +19,7 @@ from pathlib import Path
 from .egress import FAILURE_HEADER, EgressProxy
 from .parse import MAX_NODES_PER_ISSUE
 from .rules import axe_tags
-from .urlguard import vetted_addresses
+from .urlguard import BlockedUrl, vetted_addresses
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,7 @@ MAX_PAGE_HEIGHT = 16_000
 MAX_SNAPSHOT_BYTES = 50 * 1024 * 1024
 MIN_ELEMENTS = 5  # fewer elements = an empty page, not "a page with no problems"
 BLANK_PAGE = '페이지가 빈 화면으로 열려서 검사할 수 없었어요. 로그인이 필요한 페이지이거나 사이트가 외부 접근을 막고 있을 수 있어요.'
+COPY_UNUSABLE = '저장된 사본으로 이 페이지를 열 수 없어요. 사본이 손상됐거나 이 주소가 사본에 없을 수 있어요.'
 
 AXE_SOURCE = Path(__file__).parent / 'vendor' / 'axe.min.js'
 
@@ -125,14 +126,24 @@ def friendly_error(error: Exception) -> str:
     return (text.splitlines() or [''])[0][:200] or '검사하지 못했어요.'
 
 
-def run_scan(url: str, wcag_standard: str, *, viewport_width: int = 1440, policy=vetted_addresses, record_snapshot: bool = False) -> RunResult:
+def _offline(host, port):
+    raise BlockedUrl('저장된 사본에 없는 주소예요.')
+
+
+def run_scan(url: str, wcag_standard: str, *, viewport_width: int = 1440, policy=vetted_addresses,
+             record_snapshot: bool = False, replay_from: Path | None = None) -> RunResult:
     """Scan `url`. Raises ScanFailed with a user-facing message for anything that is not a result.
 
     `policy(host, port)` decides where the browser may connect (see scans.egress); tests inject their own.
-    `record_snapshot`: also keep a copy of the page (every response it loaded) in `result.snapshot`."""
+    `record_snapshot`: also keep a copy of the page (every response it loaded) in `result.snapshot`.
+    `replay_from`: a copy made earlier; the page is then served from it and the network is not used at all."""
+    if record_snapshot and replay_from is not None:
+        raise ValueError('a replay does not record a new copy')
+    if replay_from is not None:
+        policy = _offline  # belt and braces: whatever the copy does not answer is refused, never fetched
     snapshot_dir = Path(tempfile.mkdtemp(prefix='a11y-snapshot-')) if record_snapshot else None
     try:
-        result = _scan(url, wcag_standard, viewport_width, policy, snapshot_dir)
+        result = _scan(url, wcag_standard, viewport_width, policy, snapshot_dir, replay_from)
     except BaseException:
         if snapshot_dir is not None:
             shutil.rmtree(snapshot_dir, ignore_errors=True)
@@ -151,7 +162,7 @@ def _finish_snapshot(context, path: Path) -> Path | None:
     return path if size else None
 
 
-def _scan(url, wcag_standard, viewport_width, policy, snapshot_dir) -> RunResult:
+def _scan(url, wcag_standard, viewport_width, policy, snapshot_dir, replay_from) -> RunResult:
     try:
         tags = axe_tags(wcag_standard)
     except ValueError as e:
@@ -183,6 +194,8 @@ def _scan(url, wcag_standard, viewport_width, policy, snapshot_dir) -> RunResult
                         # HAR zip = responses + their bodies as files; 'minimal' leaves out cookies and timings we do not need
                         **({'record_har_path': str(snapshot_path), 'record_har_content': 'attach', 'record_har_mode': 'minimal'} if snapshot_path else {}),
                     )
+                    if replay_from is not None:  # answer from the copy; what it does not contain is aborted
+                        context.route_from_har(str(replay_from), not_found='abort')
                     page = context.new_page()
                     page.set_default_timeout(30_000)
 
@@ -214,6 +227,8 @@ def _scan(url, wcag_standard, viewport_width, policy, snapshot_dir) -> RunResult
         except PlaywrightTimeout:
             raise ScanFailed(proxy.failure or friendly_error(Exception('Timeout'))) from None
         except PlaywrightError as e:
+            if replay_from is not None:  # the page, or the copy itself, could not be served from the file
+                raise ScanFailed(COPY_UNUSABLE) from None
             if proxy.failure:  # e.g. the tunnel to an https site was refused: Chrome only says ERR_TUNNEL_CONNECTION_FAILED
                 raise ScanFailed(proxy.failure) from None
             if re.search(r"Executable doesn't exist|distribution '.*' is not found|Failed to launch", str(e)):
