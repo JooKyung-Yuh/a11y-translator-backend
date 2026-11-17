@@ -10,6 +10,8 @@ reuse one browser across scans if throughput ever matters.
 import logging
 import os
 import re
+import shutil
+import tempfile
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -27,6 +29,8 @@ IDLE_WAIT_MS = 5_000  # most SPAs finish drawing within this after "load"
 AXE_TIMEOUT_MS = 40_000
 # ponytail: Chrome cannot render a screenshot much taller than this; elements below it get no bbox (schema: "outside capture")
 MAX_PAGE_HEIGHT = 16_000
+# ponytail: a copy bigger than this is not kept (the scan itself still succeeds); raise it or store copies elsewhere if needed
+MAX_SNAPSHOT_BYTES = 50 * 1024 * 1024
 MIN_ELEMENTS = 5  # fewer elements = an empty page, not "a page with no problems"
 BLANK_PAGE = '페이지가 빈 화면으로 열려서 검사할 수 없었어요. 로그인이 필요한 페이지이거나 사이트가 외부 접근을 막고 있을 수 있어요.'
 
@@ -85,6 +89,13 @@ class RunResult:
     raw: dict  # axe result in the shape scans.parse.parse_axe reads
     screenshot: bytes  # PNG, viewport_width wide and page_height tall
     page_height: int
+    snapshot: Path | None = None  # HAR zip of everything the page loaded (a temp file: the caller stores it, then discard())
+
+    def discard(self) -> None:
+        """Delete the temporary snapshot file (safe to call any time, also when there is none)."""
+        if self.snapshot is not None:
+            shutil.rmtree(self.snapshot.parent, ignore_errors=True)
+            self.snapshot = None
 
 
 @lru_cache(maxsize=1)
@@ -114,10 +125,33 @@ def friendly_error(error: Exception) -> str:
     return (text.splitlines() or [''])[0][:200] or '검사하지 못했어요.'
 
 
-def run_scan(url: str, wcag_standard: str, *, viewport_width: int = 1440, policy=vetted_addresses) -> RunResult:
+def run_scan(url: str, wcag_standard: str, *, viewport_width: int = 1440, policy=vetted_addresses, record_snapshot: bool = False) -> RunResult:
     """Scan `url`. Raises ScanFailed with a user-facing message for anything that is not a result.
 
-    `policy(host, port)` decides where the browser may connect (see scans.egress); tests inject their own."""
+    `policy(host, port)` decides where the browser may connect (see scans.egress); tests inject their own.
+    `record_snapshot`: also keep a copy of the page (every response it loaded) in `result.snapshot`."""
+    snapshot_dir = Path(tempfile.mkdtemp(prefix='a11y-snapshot-')) if record_snapshot else None
+    try:
+        result = _scan(url, wcag_standard, viewport_width, policy, snapshot_dir)
+    except BaseException:
+        if snapshot_dir is not None:
+            shutil.rmtree(snapshot_dir, ignore_errors=True)
+        raise
+    if snapshot_dir is not None and result.snapshot is None:  # nothing worth keeping was recorded
+        shutil.rmtree(snapshot_dir, ignore_errors=True)
+    return result
+
+
+def _finish_snapshot(context, path: Path) -> Path | None:
+    context.close()  # the HAR file is written when the context closes
+    size = path.stat().st_size if path.exists() else 0
+    if size > MAX_SNAPSHOT_BYTES:
+        logger.warning('page copy is %s KiB (limit %s KiB), not kept', size // 1024, MAX_SNAPSHOT_BYTES // 1024)
+        return None
+    return path if size else None
+
+
+def _scan(url, wcag_standard, viewport_width, policy, snapshot_dir) -> RunResult:
     try:
         tags = axe_tags(wcag_standard)
     except ValueError as e:
@@ -141,10 +175,13 @@ def run_scan(url: str, wcag_standard: str, *, viewport_width: int = 1440, policy
                 try:
                     # headless Chrome announces itself in the user agent and some sites refuse it (the frontend does the same)
                     user_agent = f'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{browser.version} Safari/537.36'
+                    snapshot_path = snapshot_dir / 'snapshot.zip' if snapshot_dir is not None else None
                     context = browser.new_context(
                         viewport={'width': viewport_width, 'height': VIEWPORT_HEIGHT}, device_scale_factor=1,
                         locale='ko-KR', user_agent=user_agent,
                         bypass_csp=True,  # a page's CSP must not stop us from injecting axe
+                        # HAR zip = responses + their bodies as files; 'minimal' leaves out cookies and timings we do not need
+                        **({'record_har_path': str(snapshot_path), 'record_har_content': 'attach', 'record_har_mode': 'minimal'} if snapshot_path else {}),
                     )
                     page = context.new_page()
                     page.set_default_timeout(30_000)
@@ -168,7 +205,8 @@ def run_scan(url: str, wcag_standard: str, *, viewport_width: int = 1440, policy
 
                     page_height = min(max(raw['pageHeight'], VIEWPORT_HEIGHT), MAX_PAGE_HEIGHT)
                     screenshot = page.screenshot(type='png', full_page=True, clip={'x': 0, 'y': 0, 'width': viewport_width, 'height': page_height})
-                    return RunResult(raw=raw, screenshot=screenshot, page_height=page_height)
+                    snapshot = _finish_snapshot(context, snapshot_path) if snapshot_path else None
+                    return RunResult(raw=raw, screenshot=screenshot, page_height=page_height, snapshot=snapshot)
                 finally:
                     browser.close()
         except ScanFailed:

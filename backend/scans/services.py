@@ -135,6 +135,12 @@ def save_result(scan: Scan, result: RunResult) -> None:
     only when everything it refers to is saved. A failure leaves no half result and no stray file."""
     drafts = parse_axe(result.raw, scan.target_url, page_height=result.page_height)
     screenshot = storage.save_screenshot(scan.pk, result.screenshot)
+    snapshot = None
+    if result.snapshot is not None:
+        try:
+            snapshot = storage.save_snapshot(scan.pk, result.snapshot)
+        except OSError:  # the page copy is a bonus: failing to keep it must not fail the scan
+            logger.exception('could not keep the page copy of scan %s', scan.pk)
     try:
         with transaction.atomic():
             scan.issues.all().delete()  # a re-run after a crash must not duplicate issues
@@ -150,11 +156,17 @@ def save_result(scan: Scan, result: RunResult) -> None:
                     )
                     for e in d.elements
                 ])
-            Scan.objects.filter(pk=scan.pk).update(screenshot_url=screenshot, page_height=result.page_height)
-            scan.screenshot_url, scan.page_height = screenshot, result.page_height
+            fields = {'screenshot_url': screenshot, 'page_height': result.page_height}
+            if snapshot:  # a run without a new copy (e.g. a replay) keeps the scan's existing snapshot_url
+                fields['snapshot_url'] = snapshot
+            Scan.objects.filter(pk=scan.pk).update(**fields)
+            for name, value in fields.items():
+                setattr(scan, name, value)
             complete_scan(scan)
     except Exception:
         storage.delete(screenshot)
+        if snapshot:
+            storage.delete(snapshot)
         raise
 
 
@@ -163,7 +175,7 @@ def process(scan: Scan, run=None) -> None:
     with a message the user can read."""
     run = run or run_scan  # looked up at call time so tests can swap the runner
     try:
-        result = run(scan.target_url, scan.wcag_standard, viewport_width=scan.viewport_width)
+        result = run(scan.target_url, scan.wcag_standard, viewport_width=scan.viewport_width, record_snapshot=True)
     except ScanFailed as e:
         fail_scan(scan, str(e))
         return
@@ -176,3 +188,5 @@ def process(scan: Scan, run=None) -> None:
     except Exception:
         logger.exception('saving the result of scan %s failed', scan.pk)
         fail_scan(scan, '검사 결과를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
+    finally:
+        result.discard()  # the temporary copy; the stored one lives under MEDIA_ROOT

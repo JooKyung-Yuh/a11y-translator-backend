@@ -174,7 +174,7 @@ class CommandTests(MediaMixin, TestCase):
         bad, good = make_scan(), make_scan()
         calls = []
 
-        def run(url, standard, *, viewport_width):
+        def run(url, standard, *, viewport_width, **extra):
             calls.append(url)
             if len(calls) == 1:
                 raise ScanFailed('페이지가 빈 화면으로 열렸어요.')

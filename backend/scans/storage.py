@@ -2,6 +2,7 @@
 
 The DB stores paths *relative* to that folder; nothing outside it can be reached through them.
 """
+import shutil
 from pathlib import Path
 
 from django.conf import settings
@@ -27,6 +28,17 @@ def save_screenshot(scan_id: int, data: bytes) -> str:
     partial = path.with_suffix('.tmp')
     partial.write_bytes(data)
     partial.replace(path)  # readers never see a half-written file
+    return relative
+
+
+def save_snapshot(scan_id: int, source: Path) -> str:
+    """Copies the recorded page copy (HAR zip) next to the screenshot; returns the relative path for scans.snapshot_url."""
+    relative = f'scans/{scan_id}/snapshot.zip'
+    path = media_root() / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix('.tmp')
+    shutil.copyfile(source, partial)
+    partial.replace(path)
     return relative
 
 

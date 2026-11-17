@@ -19,12 +19,15 @@ PNG = bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108060000001
 RAW = json.loads((Path(__file__).parent / 'testdata' / 'axe_raw_sample.json').read_text(encoding='utf-8'))
 
 
-def fake_run(calls=None, result=None):
-    """A stand-in for runner.run_scan that returns the sample axe result without a browser."""
+def fake_run(calls=None, result=None, kwargs=None):
+    """A stand-in for runner.run_scan that returns the sample axe result without a browser.
+    `calls` collects (url, standard, viewport_width), `kwargs` the other keyword arguments of each call."""
 
-    def run(url, standard, *, viewport_width):
+    def run(url, standard, *, viewport_width, **extra):
         if calls is not None:
             calls.append((url, standard, viewport_width))
+        if kwargs is not None:
+            kwargs.append(extra)
         return result or RunResult(raw=RAW, screenshot=PNG, page_height=2400)
 
     return run
