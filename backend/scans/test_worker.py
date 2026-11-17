@@ -4,8 +4,6 @@ from unittest import mock
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 
-from projects.testing import make_user
-
 from .fingerprint import fingerprint
 from .models import Issue, IssueElement, Scan
 from .runner import RunResult, ScanFailed
@@ -14,6 +12,7 @@ from .signals import scan_completed
 from .test_runner import INDEX
 from .testsite import PNG, RAW, MediaMixin, RealBrowserMixin, closed_port, fake_run, png_size, serve
 from .tests import make_scan
+
 
 class ClaimTests(TestCase):
     def test_oldest_first_and_marked_running(self):
