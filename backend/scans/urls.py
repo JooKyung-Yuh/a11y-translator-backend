@@ -13,4 +13,5 @@ urlpatterns = [
     path('scans/<int:scan_id>/', views.ScanDetail.as_view(), name='scan-detail'),
     path('scans/<int:scan_id>/issues/', views.ScanIssueList.as_view(), name='scan-issues'),
     path('scans/<int:scan_id>/issues/<int:issue_id>/', views.ScanIssueDetail.as_view(), name='scan-issue-detail'),
+    path('scans/<int:scan_id>/screenshot/', views.ScanScreenshot.as_view(), name='scan-screenshot'),
 ]

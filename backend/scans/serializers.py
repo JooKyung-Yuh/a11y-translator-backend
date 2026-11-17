@@ -1,4 +1,5 @@
 from django.db.models import Count
+from django.urls import reverse
 from rest_framework import serializers
 
 from .models import Issue, IssueElement, IssueSuggestion, Scan
@@ -12,12 +13,17 @@ class ScanSerializer(serializers.ModelSerializer):
     version_id = serializers.IntegerField(read_only=True)
     page_id = serializers.IntegerField(read_only=True)
     scanned_by = serializers.IntegerField(source='scanned_by_id', read_only=True)
+    screenshot_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Scan
         fields = ['scan_id', 'version_id', 'page_id', 'target_url', 'status', 'scanned_by', 'wcag_standard',
-                  'viewport_width', 'page_height', 'error_message', 'scanned_at', 'filed_at']
+                  'viewport_width', 'page_height', 'screenshot_url', 'error_message', 'scanned_at', 'filed_at']
         read_only_fields = fields
+
+    def get_screenshot_url(self, scan):
+        """The column holds an internal storage path; clients get the S5 URL (None while there is no capture)."""
+        return reverse('scan-screenshot', args=[scan.pk]) if scan.screenshot_url else None
 
 
 class ScanDetailSerializer(ScanSerializer):

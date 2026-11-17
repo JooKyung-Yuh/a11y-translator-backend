@@ -11,7 +11,7 @@ from projects.testing import add_member, api_client, make_page, make_project, ma
 from .models import Issue, Scan
 from .tests import make_issue, make_scan
 
-SCAN_FIELDS = ['error_message', 'filed_at', 'page_height', 'page_id', 'scan_id', 'scanned_at', 'scanned_by',
+SCAN_FIELDS = ['error_message', 'filed_at', 'page_height', 'page_id', 'scan_id', 'scanned_at', 'scanned_by', 'screenshot_url',
                'status', 'target_url', 'version_id', 'viewport_width', 'wcag_standard']
 
 

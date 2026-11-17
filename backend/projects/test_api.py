@@ -100,7 +100,7 @@ class ProjectDetailTests(TestCase):
         self.assertEqual([s['scan_id'] for s in res.data['latest_scans']], [s_a.pk, s_b.pk])  # only the latest version's scans
         self.assertEqual(res.data['latest_scans'][1]['status'], 'done')
         self.assertEqual(sorted(res.data['latest_scans'][0]), sorted(['scan_id', 'version_id', 'page_id', 'target_url', 'status', 'scanned_by',
-                                                                       'wcag_standard', 'viewport_width', 'page_height', 'error_message', 'scanned_at', 'filed_at']))
+                                                                       'wcag_standard', 'viewport_width', 'page_height', 'screenshot_url', 'error_message', 'scanned_at', 'filed_at']))
 
     def test_other_projects_data_is_not_mixed_in(self):
         other = make_project()
