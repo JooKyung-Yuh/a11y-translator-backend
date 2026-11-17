@@ -1,12 +1,10 @@
 """Scanning a saved page copy again: same page, no network."""
-import json
-import struct
 from pathlib import Path
 
 from django.test import SimpleTestCase, override_settings
 
 from .runner import COPY_UNUSABLE, ScanFailed, run_scan
-from .test_snapshot import GIF, ROUTES, SHOP
+from .test_snapshot import ROUTES, SHOP
 from .testsite import RealBrowserMixin, png_size, serve
 
 
