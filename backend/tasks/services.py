@@ -1,6 +1,7 @@
 """Task rules: tasks from scan issues + auto-assignment (C-03) and every change of assignee."""
 from django.db import IntegrityError, transaction
 from django.db.models import Count
+from django.utils import timezone
 
 from . import team
 from .assign import OPEN_STATUSES, choose_assignee, priority_for
@@ -39,6 +40,19 @@ def assign(task: Task, user_id, method: str, by=None) -> bool:
     task.save(update_fields=['assignee', 'updated_at'])
     TaskAssignment.objects.create(task=task, from_user_id=previous, to_user_id=user_id, method=method, assigned_by=by)
     return True
+
+
+def update_task(task: Task, changes: dict) -> Task:
+    """K3: status / priority / due_date. completed_at follows the status: set when it becomes done, cleared when it leaves done."""
+    for name, value in changes.items():
+        setattr(task, name, value)
+    if 'status' in changes:
+        if task.status == Task.Status.DONE:
+            task.completed_at = task.completed_at or timezone.now()
+        else:
+            task.completed_at = None
+    task.save()
+    return task
 
 
 def generate_tasks(scan) -> tuple[list[Task], list[Task]]:
