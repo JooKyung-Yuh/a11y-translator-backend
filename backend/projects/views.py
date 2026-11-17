@@ -5,7 +5,8 @@ from rest_framework.views import APIView
 
 from .common import ensure_team_member, get_project_for
 from .models import Project
-from .serializers import ProjectDetailSerializer, ProjectSerializer
+from .serializers import PageSerializer, ProjectDetailSerializer, ProjectSerializer, VersionSerializer
+from .services import create_version, register_page
 
 
 class TeamProjects(APIView):
@@ -34,3 +35,27 @@ class ProjectDetail(APIView):
     def get(self, request, project_id):
         project = get_project_for(request.user, project_id)
         return Response(ProjectDetailSerializer(project).data)
+
+
+class VersionCreate(APIView):
+    """P3  POST /api/projects/<project_id>/versions/  -- starts the next version (version_no = max + 1)"""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, project_id):
+        project = get_project_for(request.user, project_id)
+        version = create_version(project, request.user)
+        return Response(VersionSerializer(version).data, status=status.HTTP_201_CREATED)
+
+
+class PageCreate(APIView):
+    """P4  POST /api/projects/<project_id>/pages/  -- registers a page URL (same URL twice -> 409)"""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, project_id):
+        project = get_project_for(request.user, project_id)
+        serializer = PageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        page = register_page(project, **serializer.validated_data)
+        return Response(PageSerializer(page).data, status=status.HTTP_201_CREATED)

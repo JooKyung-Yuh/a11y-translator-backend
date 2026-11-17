@@ -27,6 +27,9 @@ class PageSerializer(serializers.ModelSerializer):
         fields = ['page_id', 'project_id', 'url', 'title', 'created_at']
         read_only_fields = ['page_id', 'created_at']
 
+    def validate_url(self, value):
+        return clean_url(value)
+
 
 class VersionSerializer(serializers.ModelSerializer):
     project_id = serializers.IntegerField(read_only=True)

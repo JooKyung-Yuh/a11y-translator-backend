@@ -1,8 +1,11 @@
+from unittest import mock
+
+from django.db import IntegrityError
 from django.test import TestCase
 
 from scans.tests import make_scan
 
-from .models import Project
+from .models import Project, ProjectPage, ProjectVersion
 from .testing import add_member, api_client, make_page, make_project, make_team, make_user, make_version
 
 
@@ -114,3 +117,123 @@ class ProjectDetailTests(TestCase):
 
     def test_anonymous_is_rejected(self):
         self.assertIn(api_client().get(self.url).status_code, (401, 403))
+
+
+class VersionCreateTests(TestCase):
+    """P3  POST /api/projects/<project_id>/versions/"""
+
+    def setUp(self):
+        self.project = make_project()
+        self.user = self.project.created_by
+        self.url = f'/api/projects/{self.project.pk}/versions/'
+
+    def test_version_numbers_count_up(self):
+        client = api_client(self.user)
+        nos = [client.post(self.url).data['version_no'] for _ in range(3)]
+        self.assertEqual(nos, [1, 2, 3])
+
+    def test_response_and_row(self):
+        res = api_client(self.user).post(self.url)
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(sorted(res.data), ['created_at', 'created_by', 'project_id', 'version_id', 'version_no'])
+        v = ProjectVersion.objects.get(pk=res.data['version_id'])
+        self.assertEqual((v.project_id, v.created_by_id), (self.project.pk, self.user.pk))
+
+    def test_numbering_is_per_project(self):
+        other = make_project()
+        make_version(other)
+        make_version(other)
+        self.assertEqual(api_client(self.user).post(self.url).data['version_no'], 1)
+
+    def test_next_is_max_plus_one_even_with_gaps(self):
+        make_version(self.project, 1)
+        make_version(self.project, 5)
+        self.assertEqual(api_client(self.user).post(self.url).data['version_no'], 6)
+
+    def test_lost_race_retries(self):
+        real_create = ProjectVersion.objects.create
+        calls = []
+
+        def flaky(**kw):
+            calls.append(kw['version_no'])
+            if len(calls) == 1:
+                raise IntegrityError('duplicate version_no')
+            return real_create(**kw)
+
+        with mock.patch.object(ProjectVersion.objects, 'create', side_effect=flaky):
+            res = api_client(self.user).post(self.url)
+        self.assertEqual((res.status_code, res.data['version_no'], len(calls)), (201, 1, 2))
+
+    def test_gives_up_with_409_not_500(self):
+        with mock.patch.object(ProjectVersion.objects, 'create', side_effect=IntegrityError('dup')):
+            res = api_client(self.user).post(self.url)
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(ProjectVersion.objects.count(), 0)
+
+    def test_permissions(self):
+        self.assertEqual(api_client(make_user('stranger')).post(self.url).status_code, 403)
+        self.assertEqual(api_client(self.user).post('/api/projects/999999/versions/').status_code, 404)
+        self.assertIn(api_client().post(self.url).status_code, (401, 403))
+        self.assertEqual(api_client(self.user).get(self.url).status_code, 405)
+        self.assertEqual(ProjectVersion.objects.count(), 0)
+
+
+class PageCreateTests(TestCase):
+    """P4  POST /api/projects/<project_id>/pages/"""
+
+    def setUp(self):
+        self.project = make_project()
+        self.user = self.project.created_by
+        self.url = f'/api/projects/{self.project.pk}/pages/'
+
+    def post(self, body, user=None):
+        return api_client(user or self.user).post(self.url, body, format='json')
+
+    def test_registers_a_normalized_url(self):
+        res = self.post({'url': 'Example.com/about/'})
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual((res.data['url'], res.data['title'], res.data['project_id']), ('https://example.com/about', None, self.project.pk))
+        self.assertEqual(sorted(res.data), ['created_at', 'page_id', 'project_id', 'title', 'url'])
+
+    def test_title_is_optional_and_kept(self):
+        self.assertEqual(self.post({'url': 'example.com/a', 'title': 'About'}).data['title'], 'About')
+
+    def test_same_url_twice_is_409_even_when_written_differently(self):
+        self.assertEqual(self.post({'url': 'https://example.com/a'}).status_code, 201)
+        for again in ['https://example.com/a', 'example.com/a/', 'HTTPS://EXAMPLE.COM/a#top']:
+            with self.subTest(again=again):
+                res = self.post({'url': again})
+                self.assertEqual(res.status_code, 409)
+        self.assertEqual(ProjectPage.objects.filter(project=self.project).count(), 1)
+
+    def test_still_usable_after_a_409(self):
+        self.post({'url': 'example.com/a'})
+        self.post({'url': 'example.com/a'})
+        self.assertEqual(self.post({'url': 'example.com/b'}).status_code, 201)  # the failed insert did not poison the transaction
+
+    def test_same_url_in_another_project_is_fine(self):
+        make_page(make_project(), 'https://example.com/a')
+        self.assertEqual(self.post({'url': 'https://example.com/a'}).status_code, 201)
+
+    def test_query_makes_a_different_page(self):
+        self.assertEqual(self.post({'url': 'example.com/board?id=1'}).status_code, 201)
+        self.assertEqual(self.post({'url': 'example.com/board?id=2'}).status_code, 201)
+
+    def test_bad_input_is_400(self):
+        for body in [{}, {'url': ''}, {'url': 'intranet'}, {'url': 'ftp://example.com'}, {'url': 'https://u:p@example.com'},
+                     {'url': 'example.com/' + 'x' * 700}, {'url': 'example.com', 'title': 't' * 256}]:
+            with self.subTest(body=body):
+                self.assertEqual(self.post(body).status_code, 400)
+        self.assertEqual(ProjectPage.objects.count(), 0)
+
+    def test_client_cannot_choose_project_or_id(self):
+        other = make_project()
+        res = self.post({'url': 'example.com/a', 'project_id': other.pk, 'page_id': 7})
+        self.assertEqual((res.data['project_id'], ProjectPage.objects.get().project_id), (self.project.pk, self.project.pk))
+        self.assertNotEqual(res.data['page_id'], 7)
+
+    def test_permissions(self):
+        self.assertEqual(self.post({'url': 'example.com/a'}, user=make_user('stranger')).status_code, 403)
+        self.assertEqual(api_client(self.user).post('/api/projects/999999/pages/', {'url': 'example.com/a'}, format='json').status_code, 404)
+        self.assertIn(api_client().post(self.url, {'url': 'example.com/a'}, format='json').status_code, (401, 403))
+        self.assertEqual(ProjectPage.objects.count(), 0)
