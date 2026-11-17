@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from scans.permissions import can_access_scan, get_scan_for
+from tasks.notify import notify_later
 
 from .models import Comment
 from .serializers import CommentCreateSerializer, CommentSerializer, CommentUpdateSerializer, ResolveSerializer
@@ -25,6 +26,11 @@ def get_comment_for(user, comment_id) -> Comment:
     if not can_access_scan(user, comment.scan):
         raise PermissionDenied()
     return comment
+
+
+def notify_mentioned(comment, user_ids) -> None:
+    for user_id in sorted(user_ids):
+        notify_later(user_id, 'mention', actor=comment.author, comment=comment)
 
 
 def ensure_author(user, comment) -> None:
@@ -63,7 +69,7 @@ class ScanComments(APIView):
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             comment = Comment.objects.create(scan=scan, author=request.user, **serializer.validated_data)
-            save_mentions(comment)
+            notify_mentioned(comment, save_mentions(comment))
         comment = with_details(Comment.objects).get(pk=comment.pk)
         return Response(CommentSerializer(comment).data, status=status.HTTP_201_CREATED)
 
@@ -83,7 +89,7 @@ class CommentDetail(APIView):
             for name, value in serializer.validated_data.items():
                 setattr(comment, name, value)
             comment.save()
-            save_mentions(comment)
+            notify_mentioned(comment, save_mentions(comment))  # only the people newly mentioned by the edit
         return Response(CommentSerializer(with_details(Comment.objects).get(pk=comment.pk)).data)
 
     def delete(self, request, comment_id):

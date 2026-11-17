@@ -6,6 +6,7 @@ from django.utils import timezone
 from . import team
 from .assign import OPEN_STATUSES, choose_assignee, priority_for
 from .models import RoleRule, Task, TaskAssignment, TaskTransferRequest
+from .notify import notify_later
 
 FALLBACK_CATEGORY = 'other'  # role_rules row used for a category without its own row
 
@@ -40,13 +41,14 @@ def pick_assignee(team_id, work_role) -> int | None:
 
 
 def assign(task: Task, user_id, method: str, by=None) -> bool:
-    """Set the assignee and log it in task_assignments. False (and no log) when nothing changes."""
+    """Set the assignee, log it in task_assignments and notify the new assignee. False (and nothing else) when nothing changes."""
     previous = task.assignee_id
     if previous == user_id:
         return False
     task.assignee_id = user_id
     task.save(update_fields=['assignee', 'updated_at'])
     TaskAssignment.objects.create(task=task, from_user_id=previous, to_user_id=user_id, method=method, assigned_by=by)
+    notify_later(user_id, 'assigned', actor=by, task=task)
     return True
 
 
@@ -153,9 +155,11 @@ def request_transfer(task: Task, requester, target_user_id, swap_task_id=None, m
             raise TaskError('끝난 할 일과는 바꿀 수 없어요.')
     if TaskTransferRequest.objects.filter(task=task, status=TaskTransferRequest.Status.PENDING).exists():
         raise TaskConflict('이 할 일에는 이미 답을 기다리는 요청이 있어요.')
-    return TaskTransferRequest.objects.create(
+    req = TaskTransferRequest.objects.create(
         task=task, swap_task=swap_task, requester=requester, target_user_id=target_user_id, message=message or None,
     )
+    notify_later(target_user_id, 'transfer_request', actor=requester, request=req)
+    return req
 
 
 def respond_transfer(req: TaskTransferRequest, user, accept: bool) -> TaskTransferRequest:
