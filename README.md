@@ -29,6 +29,7 @@ git config commit.template .gitmessage
 |---|---|
 | `backend/config/` | settings, root URLs |
 | `backend/scans/` | S1–S6 (accessibility scan) |
+| `backend/tasks/` | K1–K6 (tasks, auto-assignment, transfer / swap), `role_rules` |
 | `backend/comments/` | C1–C5 (comments) |
 | `docs/db/` | database schema v2 and ERD (see [`docs/db/README.md`](docs/db/README.md)) |
 
@@ -95,7 +96,7 @@ Groups marked *planned* have no app or route yet.
 | S5 | GET | `/api/scans/{scan_id}/screenshot/` | Full-page screenshot (PNG) for the viewer |
 | S6 | GET | `/api/scans/?unfiled=true` | Current user's unfiled scans (inbox) |
 
-### Tasks (K) — planned
+### Tasks (K)
 
 | # | Method | Path | Description |
 |---|---|---|---|
@@ -109,6 +110,21 @@ Groups marked *planned* have no app or route yet.
 Auto-assignment (K2): among team members whose `work_role` matches `role_rules[issue.category]`,
 pick the one with the fewest open tasks (`todo` + `in_progress`); ties go to the earliest `joined_at`.
 
+Rules the code follows (C-03 – C-10), open to change by the team:
+
+- Tasks are made for **filed** scans only. A filed scan gets them automatically when it is `done` (`scan_completed`);
+  an unfiled scan gets them by calling K2 after it is filed (P5).
+- One task per issue. An issue whose `fingerprint` (rule + page) already has a task in the project reuses it, so
+  re-scans and repeated K2 calls make no duplicates. A `done` task found again by a later scan goes back to `todo`.
+- Open tasks are counted across all projects of the team. A category without its own `role_rules` row uses `other`.
+  When nobody in the team has the needed `work_role`, the task stays unassigned.
+- Initial priority from the issue severity: critical / serious → `high`, moderate → `normal`, minor → `low`.
+- K3 (status, priority, due date) is open to anyone who can open the project; `completed_at` is set when the status
+  becomes `done` and cleared when it leaves `done`. The assignee changes only through K4 / K6.
+- K5: only the current assignee asks, to a member of the same team; one pending request per task. K6: only the asked
+  member answers. Every change of assignee is a `task_assignments` row (`auto` / `manual` / `transfer` / `swap`), and
+  pending requests on a task are cancelled when its assignee changes another way.
+
 ### Comments (C)
 
 | # | Method | Path | Description |
@@ -118,6 +134,18 @@ pick the one with the fewest open tasks (`todo` + `in_progress`); ties go to the
 | C3 | PATCH | `/api/comments/{comment_id}/` | Edit comment |
 | C4 | DELETE | `/api/comments/{comment_id}/` | Delete comment (replies are deleted with it) |
 | C5 | POST | `/api/comments/{comment_id}/resolve/` | Resolve / reopen a thread |
+
+- Same access as the scan (B's `can_access_scan`). Only the author edits or deletes a comment.
+- A thread is a first comment plus its replies. Replies have no pin and stay on the thread's issue / task; a reply to a
+  reply joins the same thread. C5 works on the first comment and resolves / reopens the whole thread
+  (`{"resolved": false}` reopens); C1's `resolved` filter returns whole threads.
+- Pins: `pin_x` and `pin_y` together, inside `viewport_width` × `page_height` of the scan.
+- `@name` mentions: matched against the names of the people who can open the project (only the owner on an unfiled
+  scan); the longest name wins (`@민준호` is not `@민준`), and a following particle is fine (`@서연님`). Same-name
+  members are all mentioned.
+- Notifications (via A's `notify()`, after commit, never to the person acting): `assigned` to a new assignee,
+  `transfer_request` to the asked member, `mention` to newly mentioned people.
+- C reads A's tables only through `backend/tasks/team.py`.
 
 ### Notifications (N) — planned
 
