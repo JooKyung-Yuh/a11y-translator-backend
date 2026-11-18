@@ -86,6 +86,7 @@ Groups marked *planned* have no app or route yet.
 | P3 | POST | `/api/projects/{project_id}/versions/` | Start a new version (next `version_no`) |
 | P4 | POST | `/api/projects/{project_id}/pages/` | Register a page URL |
 | P5 | POST | `/api/scans/{scan_id}/file/` | Move an unfiled scan into a project (sets `version_id`, `page_id`, `filed_at`) |
+| P6 | DELETE | `/api/projects/{project_id}/` | Delete the project with its versions, pages, scans, tasks and comments (team owner / admin or the creator) |
 
 ### Scans (S)
 
