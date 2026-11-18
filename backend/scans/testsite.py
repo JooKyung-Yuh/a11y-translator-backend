@@ -68,7 +68,7 @@ class MediaMixin:
         super().setUp()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()  # scans.storage hands out resolved paths (macOS: /var -> /private/var)
         override = override_settings(MEDIA_ROOT=str(self.root))
         override.enable()
         self.addCleanup(override.disable)
