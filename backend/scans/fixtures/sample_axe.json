@@ -1,0 +1,24 @@
+{
+  "violations": [
+    {
+      "id": "color-contrast", "impact": "serious", "tags": ["wcag2aa", "wcag143"],
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/color-contrast",
+      "nodes": [
+        {"target": ["button.cta-secondary"], "html": "<button class=\"cta-secondary\">Start</button>",
+         "failureSummary": "Fix any of the following: Element has insufficient color contrast of 3.1"}
+      ]
+    },
+    {
+      "id": "image-alt", "impact": "critical", "tags": ["wcag2a", "wcag111"],
+      "help": "Images must have alternate text",
+      "description": "Ensure <img> elements have alternate text",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/image-alt",
+      "nodes": [
+        {"target": ["img.hero"], "html": "<img class=\"hero\" src=\"hero.png\">", "failureSummary": "Fix any: no alt"},
+        {"target": ["img.logo"], "html": "<img class=\"logo\" src=\"logo.png\">", "failureSummary": "Fix any: no alt"}
+      ]
+    }
+  ]
+}
