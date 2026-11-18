@@ -130,11 +130,16 @@ class ProxyBehaviourTests(SimpleTestCase):
         self.assertTrue(reply.startswith(b'HTTP/1.1 502'))
         self.assertEqual(proxy.failures, [NO_CONNECTION])
 
-    def test_first_failure_is_the_one_reported(self):
-        proxy = self.proxy(local_only())
-        talk(proxy, b'GET http://127.0.0.1:1/ HTTP/1.1\r\n\r\n')
-        talk(proxy, b'GET http://127.0.0.1:2/ HTTP/1.1\r\n\r\n')
-        self.assertEqual((proxy.failure, len(proxy.failures)), (PRIVATE, 2))
+    def test_failure_is_reported_for_the_address_that_failed(self):
+        """An unrelated request failing first (e.g. Chrome's own background traffic) must not hide the real reason."""
+        port = closed_port()
+        proxy = self.proxy(local_only(port))
+        talk(proxy, f'CONNECT 127.0.0.1:{port} HTTP/1.1\r\n\r\n'.encode())  # allowed, but nobody listens
+        talk(proxy, b'GET http://127.0.0.1:2/ HTTP/1.1\r\n\r\n')  # refused by the policy
+        self.assertEqual(proxy.failures, [NO_CONNECTION, PRIVATE])
+        self.assertEqual(proxy.failure_for('http://127.0.0.1:2/page'), PRIVATE)
+        self.assertEqual(proxy.failure_for(f'https://127.0.0.1:{port}/'), NO_CONNECTION)
+        self.assertIsNone(proxy.failure_for('http://127.0.0.1:3/'))
 
     def test_garbage_does_not_hurt_the_proxy(self):
         base, _ = serve({'/ok': (200, {}, b'fine')}, self)
