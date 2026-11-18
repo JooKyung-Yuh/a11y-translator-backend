@@ -9,9 +9,9 @@ team → project → version/page → scan → issue → task (auto-assigned by 
 |---|---|---|
 | `main` | Verified code only. Spec, schema, commit rules | merge from `development` |
 | `development` | Practice branch: teammates' PRs merge here after review | team |
-| `feat/b-projects-scans` (PR #3 → development) | Teammate B: projects, scans, scan worker (B-01–B-11) | Fury48 |
-| `feat/c-tasks-comments` (PR #4 → feat/b-projects-scans) | Teammate C: tasks, comments (C-01–C-10), stacked on B | BaekJunha12 |
-| `integration` | B + C + **A apps added by JooKyung** (accounts, teams, notifications). Whole flow runs | JooKyung |
+| `feat/b-projects-scans` (PR #3, merged into development) | Teammate B: projects, scans, scan worker (B-01–B-11) | Fury48 |
+| `feat/c-tasks-comments` (PR #4, merged into development) | Teammate C: tasks, comments (C-01–C-10) | BaekJunha12 |
+| `integration` (PR #5 → development) | A apps by JooKyung (accounts, teams, notifications) + two scan-runner fixes. Completes development | JooKyung |
 | `oracle` | Independent from-scratch reference implementation off `main`, for comparing against teammates' code. Never merged | JooKyung |
 
 `oracle` and the teammates' code solve the same spec independently. Use `oracle` as the answer key when reviewing PRs; do not copy it into their branches.
@@ -46,18 +46,19 @@ On `oracle` the run guide is `docs/oracle.md`.
 - `scans.signals.scan_completed` — sent when a scan reaches `done`; C generates and auto-assigns tasks from it.
 - Test factories touching A models: `projects/testing.py`, `tasks/testing.py`.
 
-## Status at hand-off (2026-11-18)
+## Status (2026-11-18, after PR #3 and #4 merged)
 
 `integration` branch:
 - A apps added: custom User (`users`), user_identities/settings/favorites, teams/team_members/team_invitations/project_members, notifications. Endpoints A1(stand-in)–A3, T1–T6, N1–N2. Smoke tests in `teams/tests.py`.
-- Full suite: 392 tests, 390 pass. 2 failures in `scans.test_runner` (`test_redirect_into_a_blocked_address_is_stopped`, `test_every_hop_of_a_redirect_chain_is_checked`) were seen only in the cloud sandbox, which forces all traffic through an HTTPS proxy. **Re-run them on the Mac first**; if they still fail, it is B's redirect-blocking code, not the A apps.
+- Full suite on `integration` merged with `development`: 392 tests, all pass; `makemigrations --check` clean.
+- The two `scans.test_runner` redirect tests that failed behind an HTTPS proxy are fixed by `[fix] Report the proxy failure of the page being scanned` (scans/egress.py, runner.py); `[test] Resolve the temp media root so paths match on macOS` fixes a macOS-only path mismatch. Both touch B's app: B should review them.
 - Not done: Google OAuth, async scan queue (scans run inside the request), MySQL run of the full suite.
 
 `oracle` branch: all 22 tables + every endpoint, 4 end-to-end tests pass, a real scan of a local test page produced 5 issues and auto-assigned tasks. Simplifications: same auth stand-in, synchronous scan, template (non-AI) suggestions.
 
 ## Next steps
 
-1. On the Mac: check out `integration`, run the setup above, run the full test suite, then the curl walkthrough in `docs/oracle.md` against `integration` too.
-2. Decide how A reaches `development`: open a PR `integration`-only A commit → development after PR #3 and #4 merge (the A commit is `[feat] Add accounts, teams and notifications apps`).
-3. Review PR #3 (B) then PR #4 (C) against `oracle` and the task list (B-xx / C-xx IDs in PR titles).
+1. Merge PR #5 (`integration` → `development`) with a merge commit. Until then `development` does not migrate (projects needs the teams app).
+2. On `development`: full test suite, then the curl walkthrough from `docs/oracle.md` (oracle branch).
+3. Open `development` → `main` once that passes.
 4. Later: Google OAuth, Celery + Redis for scans, MySQL in CI, `makemigrations --check` + tests in the GitHub workflow.
