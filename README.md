@@ -13,7 +13,9 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
 python backend/manage.py migrate
+python backend/manage.py seed_demo          # optional: demo accounts (one per work role), a team, a project, a sample scan
 python backend/manage.py runserver
+python backend/manage.py run_scan_worker    # second terminal: scans stay "queued" until a worker runs
 ```
 
 Once per clone, enable the commit message check (see [CONTRIBUTING.md](CONTRIBUTING.md)):
