@@ -24,7 +24,9 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m playwright install chromium        # browser for the scan worker
 python manage.py migrate                     # SQLite by default
+python manage.py seed_demo                   # optional: demo accounts, team, project and a finished sample scan
 python manage.py runserver
+python manage.py run_scan_worker             # second terminal: scans stay `queued` until a worker runs
 # MySQL instead: docker MySQL from docs/db/README.md, then
 # DB_ENGINE=mysql DB_PASSWORD=pw python manage.py migrate
 ```
