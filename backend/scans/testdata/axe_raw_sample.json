@@ -1,0 +1,100 @@
+{
+  "url": "https://example.com/shop",
+  "title": "Example Shop",
+  "passes": 38,
+  "incomplete": 3,
+  "textLength": 1200,
+  "elementCount": 240,
+  "viewport": { "w": 1440, "h": 1093 },
+  "violations": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast",
+      "tags": ["cat.color", "wcag2aa", "wcag143", "ACT"],
+      "nodeCount": 3,
+      "nodes": [
+        { "target": [".hero .sub"], "html": "<p class=\"sub\">누구나 편하게 사용할 수 있는 화면을 만들어요.</p>", "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.7 (foreground color: #9e9e9e, background color: #ffffff, font size: 10.9pt (14.5px), font weight: normal). Expected contrast ratio of 4.5:1", "rect": { "x": 54.4, "y": 178, "w": 251.2, "h": 24 } },
+        { "target": ["button.cta-secondary"], "html": "<button class=\"cta-secondary\">자세히 보기</button>", "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.7", "rect": { "x": 160.5, "y": 224.3, "w": 102, "h": 32.6 } },
+        { "target": [".footer-note"], "html": "<span class=\"footer-note\">© Example</span>", "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3.1", "rect": { "x": 54, "y": 2300, "w": 300, "h": 16 } }
+      ]
+    },
+    {
+      "id": "image-alt",
+      "impact": "critical",
+      "help": "Images must have alternate text",
+      "description": "Ensure <img> elements have alternate text or a role of none or presentation",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/image-alt",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag111", "section508", "section508.22.a", "ACT", "TTv5", "TT7.a", "TT7.b"],
+      "nodeCount": 2,
+      "nodes": [
+        { "target": ["img.hero"], "html": "<img class=\"hero\" src=\"/hero.png\">", "failureSummary": "Fix any of the following:\n  Element does not have an alt attribute", "rect": { "x": 407.8, "y": 74.8, "w": 271.9, "h": 217.5 } },
+        { "target": ["img.card-1"], "html": "<img class=\"card-1\" src=\"/c1.png\">", "failureSummary": "Fix any of the following:\n  Element does not have an alt attribute", "rect": { "x": 65, "y": 1500, "w": 180, "h": 49 } }
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "help": "Form elements must have labels",
+      "description": "Ensure every form element has a label",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/label",
+      "tags": ["cat.forms", "wcag2a", "wcag412", "section508", "section508.22.n", "ACT", "TTv5", "TT5.c"],
+      "nodeCount": 1,
+      "nodes": [
+        { "target": ["input#email"], "html": "<input id=\"email\" type=\"text\" placeholder=\"이메일을 입력하세요\">", "failureSummary": "Fix any of the following:\n  Form element does not have an implicit (wrapped) <label>", "rect": { "x": 54.4, "y": 377.9, "w": 244.7, "h": 32.6 } }
+      ]
+    },
+    {
+      "id": "html-has-lang",
+      "impact": "serious",
+      "help": "<html> element must have a lang attribute",
+      "description": "Ensure every HTML document has a lang attribute",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/html-has-lang",
+      "tags": ["cat.language", "wcag2a", "wcag311", "ACT", "TTv5", "TT11.a"],
+      "nodeCount": 1,
+      "nodes": [
+        { "target": ["html"], "html": "<html>", "failureSummary": "Fix any of the following:\n  The <html> element does not have a lang attribute", "rect": { "x": 0, "y": 0, "w": 1440, "h": 2400 } }
+      ]
+    },
+    {
+      "id": "link-name",
+      "impact": "serious",
+      "help": "Links must have discernible text",
+      "description": "Ensure links have discernible text",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/link-name",
+      "tags": ["cat.name-role-value", "wcag2a", "wcag412", "wcag244", "section508", "section508.22.a", "ACT", "TTv5", "TT6.a"],
+      "nodeCount": 1,
+      "nodes": [
+        { "target": ["a.icon-only"], "html": "<a class=\"icon-only\" href=\"/cart\"><svg></svg></a>", "failureSummary": "Fix all of the following:\n  Element is in tab order and does not have accessible text", "rect": null }
+      ]
+    },
+    {
+      "id": "target-size",
+      "impact": "serious",
+      "help": "All touch targets must be 24px large, or leave sufficient space",
+      "description": "Ensure touch targets have sufficient size and space",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/target-size",
+      "tags": ["cat.sensory-and-visual-cues", "wcag22aa", "wcag258"],
+      "nodeCount": 2,
+      "nodes": [
+        { "target": ["nav .menu-toggle"], "html": "<button class=\"menu-toggle\"></button>", "failureSummary": "Fix any of the following:\n  Target has insufficient size (16px by 16px, should be at least 24px by 24px)", "rect": { "x": 472, "y": 10, "w": 16, "h": 16 } },
+        { "target": [".promo .close"], "html": "<button class=\"close\">x</button>", "failureSummary": "Fix any of the following:\n  Target has insufficient size (12px by 12px)", "rect": { "x": 1500, "y": 40, "w": 12, "h": 12 } }
+      ]
+    },
+    {
+      "id": "region",
+      "impact": null,
+      "help": "All page content should be contained by landmarks",
+      "description": "Ensure all page content is contained by landmarks",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region",
+      "tags": ["cat.keyboard", "best-practice"],
+      "nodeCount": 2,
+      "nodes": [
+        { "target": [".promo"], "html": "<div class=\"promo\">할인 안내</div>", "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks", "rect": { "x": 1100, "y": 30, "w": 300, "h": 60 } },
+        { "target": ["footer .legal"], "html": "<p class=\"legal\">이용약관</p>", "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks", "rect": { "x": 54, "y": 2600, "w": 300, "h": 20 } }
+      ]
+    }
+  ]
+}
