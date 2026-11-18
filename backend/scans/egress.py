@@ -8,7 +8,7 @@ which resolves the name itself, refuses non-public addresses (scans.urlguard) an
 
 Speaks just enough HTTP proxy: CONNECT tunnels (https, wss) and plain `GET http://...` forwarding with
 `Connection: close`. A refused or failed request is answered with a short text body and an
-`X-Egress-Failure` header; `failure` keeps the first user-facing reason so the runner can report it.
+`X-Egress-Failure` header; `failure_for(url)` gives the runner the user-facing reason for one address.
 """
 import logging
 import socket
@@ -26,6 +26,7 @@ IDLE_TIMEOUT = 60
 FAILURE_HEADER = 'X-Egress-Failure'
 NOT_FOUND = '사이트를 찾지 못했어요. 주소를 확인해 주세요.'
 NO_CONNECTION = '사이트에 연결하지 못했어요. 주소를 확인해 주세요.'
+DEFAULT_PORTS = {'http': 80, 'https': 443}
 DROP_HEADERS = {'proxy-connection', 'proxy-authorization', 'connection', 'keep-alive'}  # hop-by-hop
 
 
@@ -101,12 +102,12 @@ class _Handler(socketserver.BaseRequestHandler):
         try:
             addresses = proxy.policy(host, port)
         except BlockedUrl as e:
-            return self._fail(proxy, client, 403, str(e), 'blocked')
+            return self._fail(proxy, client, 403, str(e), 'blocked', (host, port))
         if not addresses:
-            return self._fail(proxy, client, 502, NOT_FOUND, 'dns')
+            return self._fail(proxy, client, 502, NOT_FOUND, 'dns', (host, port))
         upstream = self._connect(addresses, port)
         if upstream is None:
-            return self._fail(proxy, client, 502, NO_CONNECTION, 'connect')
+            return self._fail(proxy, client, 502, NO_CONNECTION, 'connect', (host, port))
 
         with upstream:
             if method.upper() == 'CONNECT':
@@ -130,8 +131,9 @@ class _Handler(socketserver.BaseRequestHandler):
                 continue
         return None
 
-    def _fail(self, proxy, client, status, message, kind):
+    def _fail(self, proxy, client, status, message, kind, target):
         proxy.failures.append(message)
+        proxy.failed_targets.setdefault((target[0].lower(), target[1]), message)
         self._reply(client, status, message, kind)
 
     @staticmethod
@@ -152,10 +154,15 @@ class EgressProxy:
     def __init__(self, policy=vetted_addresses):
         self.policy = policy
         self.failures: list[str] = []  # user-facing reasons, in the order they happened
+        self.failed_targets: dict[tuple[str, int], str] = {}  # (host, port) -> its first reason
 
-    @property
-    def failure(self) -> str | None:
-        return self.failures[0] if self.failures else None
+    def failure_for(self, url: str) -> str | None:
+        """Why the host of `url` was refused or unreachable, or None when it was not.
+
+        Asked per address on purpose: the browser also makes requests of its own (update checks, sign-in), and
+        one of those failing first must not be reported as the reason the page did not open."""
+        parts = urlsplit(url)
+        return self.failed_targets.get((parts.hostname or '', parts.port or DEFAULT_PORTS.get(parts.scheme)))
 
     def __enter__(self):
         self._server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), _Handler)

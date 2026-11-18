@@ -173,6 +173,13 @@ def _scan(url, wcag_standard, viewport_width, policy, snapshot_dir, replay_from)
     from playwright.sync_api import sync_playwright
 
     with EgressProxy(policy) as proxy:
+        hops: list[str] = []  # every address the page itself was sent to, redirects included
+
+        def refusal() -> str | None:
+            """The proxy's reason for the last hop it refused or could not reach (the browser's own background
+            requests go through the proxy too; their failures say nothing about this page)."""
+            return next((reason for hop in reversed(hops) if (reason := proxy.failure_for(hop))), None)
+
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(
@@ -198,10 +205,11 @@ def _scan(url, wcag_standard, viewport_width, policy, snapshot_dir, replay_from)
                         context.route_from_har(str(replay_from), not_found='abort')
                     page = context.new_page()
                     page.set_default_timeout(30_000)
+                    page.on('request', lambda r: r.is_navigation_request() and r.frame == page.main_frame and hops.append(r.url))
 
                     response = page.goto(url, wait_until='load', timeout=GOTO_TIMEOUT_MS)
                     if response and response.headers.get(FAILURE_HEADER.lower()):  # the proxy refused / could not reach it
-                        raise ScanFailed(proxy.failure or '사이트를 열지 못했어요.')
+                        raise ScanFailed(refusal() or '사이트를 열지 못했어요.')
                     if response and response.status >= 400:
                         bot_hint = ' · 봇 접근을 막는 사이트일 수 있어요' if response.status == 403 else ''
                         raise ScanFailed(f'페이지를 불러오지 못했어요. (응답 코드 {response.status}{bot_hint})')
@@ -225,12 +233,12 @@ def _scan(url, wcag_standard, viewport_width, policy, snapshot_dir, replay_from)
         except ScanFailed:
             raise
         except PlaywrightTimeout:
-            raise ScanFailed(proxy.failure or friendly_error(Exception('Timeout'))) from None
+            raise ScanFailed(refusal() or friendly_error(Exception('Timeout'))) from None
         except PlaywrightError as e:
             if replay_from is not None:  # the page, or the copy itself, could not be served from the file
                 raise ScanFailed(COPY_UNUSABLE) from None
-            if proxy.failure:  # e.g. the tunnel to an https site was refused: Chrome only says ERR_TUNNEL_CONNECTION_FAILED
-                raise ScanFailed(proxy.failure) from None
+            if reason := refusal():  # e.g. the tunnel to an https site was refused: Chrome only says ERR_TUNNEL_CONNECTION_FAILED
+                raise ScanFailed(reason) from None
             if re.search(r"Executable doesn't exist|distribution '.*' is not found|Failed to launch", str(e)):
                 logger.error('scan browser could not start: %s', e)
                 raise ScanFailed('검사 브라우저를 실행하지 못했어요. 잠시 후 다시 시도해 주세요.') from None
